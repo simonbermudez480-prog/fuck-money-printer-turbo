@@ -2,7 +2,7 @@
 
 **Short history documentaries that check their facts before they open their mouth.**
 
-English · [Español](README.es.md)
+English · [Español](README.es.md) · [![tests](https://github.com/simonbermudez480-prog/fuck-money-printer-turbo/actions/workflows/tests.yml/badge.svg)](https://github.com/simonbermudez480-prog/fuck-money-printer-turbo/actions/workflows/tests.yml)
 
 ![Excerpts from three videos: a story, a "Who am I?" riddle and a "Myth or true" verdict](docs/sample.webp)
 
@@ -32,13 +32,13 @@ Four formats: *Historia* (story), *¿Quién soy?* (who am I?), *Mito o verdad* (
 ## Try it on Windows 10 or 11
 
 1. Download the ZIP from [Releases](https://github.com/simonbermudez480-prog/fuck-money-printer-turbo/releases/latest) and unzip it somewhere with a short path, like `C:\docs`.
-2. Double-click `instalar.bat`. It installs Python if you don't have it, the libraries and FFmpeg. It needs about 3 GB.
+2. Double-click `instalar.bat`. It installs Python 3.12 if you don't have it, the libraries and FFmpeg. It needs about 3 GB.
 3. Get a free [Gemini API key](https://aistudio.google.com/apikey) and paste it in the `.env` file, after `GEMINI_API_KEY=`.
 4. Open *Videos Educativos*, type a topic and press *Crear video*.
 
 Windows will warn you that the program isn't signed. If you'd rather not trust it, build it yourself (below).
 
-A one-minute video took between 11 and 16 minutes in my tests, most of it waiting for free APIs.
+A one-minute video took between 9 and 16 minutes in my tests, most of it waiting for free APIs.
 
 Gemini is the only key you need, and its free tier is enough for two or three videos a day. The others, all optional, go in the same `.env` file:
 

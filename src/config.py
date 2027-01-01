@@ -15,6 +15,10 @@ load_dotenv(override=True)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
+# El FFmpeg que descarga instalar.bat, también al usar la terminal
+if (ROOT_DIR / "tools/ffmpeg/bin").is_dir():
+    os.environ["PATH"] = f"{ROOT_DIR / 'tools/ffmpeg/bin'}{os.pathsep}{os.environ.get('PATH', '')}"
+
 # Rutas estándar del proyecto
 ASSETS_DIR = ROOT_DIR / "assets"
 IMAGES_DIR = ASSETS_DIR / "images"

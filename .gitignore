@@ -21,6 +21,8 @@ __pycache__/
 # Archivos de trabajo temporales y clips intermedios
 assets/temp/
 /cache/
+/mapas/
+/modelos/
 *.mp3
 !assets/sonidos/*.mp3
 *.jpg

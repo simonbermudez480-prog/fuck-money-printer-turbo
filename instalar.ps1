@@ -22,20 +22,19 @@ function Fallo($texto) {
     exit 1
 }
 
+# Solo vale la 3.12: las librerías de requirements.txt no tienen paquete para otras. Convive con las que ya haya.
 function Buscar-Python {
-    $candidatos = @(
-        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python310\python.exe"
-    )
-    foreach ($c in $candidatos) { if (Test-Path $c) { return $c } }
-    $py = Get-Command py -ErrorAction SilentlyContinue
-    if ($py) {
-        $ruta = & py -3 -c "import sys; print(sys.executable)" 2>$null
+    $ErrorActionPreference = "SilentlyContinue"
+    foreach ($c in "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "$env:ProgramFiles\Python312\python.exe") { if (Test-Path $c) { return $c } }
+    if (Get-Command py) {
+        $ruta = & py -3.12 -c "import sys; print(sys.executable)" 2>$null
         if ($LASTEXITCODE -eq 0 -and $ruta) { return $ruta.Trim() }
     }
-    $p = Get-Command python -ErrorAction SilentlyContinue
-    if ($p -and $p.Source -notlike "*WindowsApps*") { return $p.Source }  # el de WindowsApps es solo un acceso a la Tienda
+    $p = Get-Command python
+    if ($p -and $p.Source -notlike "*WindowsApps*") {  # el de WindowsApps es solo un acceso a la Tienda
+        $ver = & $p.Source -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
+        if ($ver -eq "3.12") { return $p.Source }
+    }
     return $null
 }
 
@@ -51,17 +50,13 @@ if ($Root.Length -gt 90) {
 # 1. Python
 Paso "1/6 Comprobando Python"
 $Python = Buscar-Python
-if ($Python) {
-    $ver = & $Python -c "import sys; print('%d.%d' % sys.version_info[:2])"
-    if ([version]$ver -lt [version]"3.10") { Aviso "Python $ver es demasiado antiguo; se instalará $PythonVersion."; $Python = $null }
-}
 if (-not $Python) {
     $instalador = Join-Path $env:TEMP "python-$PythonVersion-amd64.exe"
     Write-Host "    Descargando Python $PythonVersion (unos 25 MB)..."
     try { Invoke-WebRequest "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-amd64.exe" -OutFile $instalador }
     catch { Fallo "No se pudo descargar Python: $($_.Exception.Message)" }
     Write-Host "    Instalando Python (solo para este usuario, puede tardar 1-2 minutos)..."
-    $proc = Start-Process $instalador -ArgumentList "/quiet InstallAllUsers=0 PrependPath=1 Include_tcltk=1 Include_launcher=1 Include_test=0" -Wait -PassThru
+    $proc = Start-Process $instalador -ArgumentList "/quiet InstallAllUsers=0 PrependPath=0 Include_tcltk=1 Include_launcher=0 Include_test=0" -Wait -PassThru
     if ($proc.ExitCode -ne 0) { Fallo "El instalador de Python terminó con código $($proc.ExitCode)." }
     $Python = Buscar-Python
     if (-not $Python) { Fallo "Python se instaló pero no se encuentra." }
@@ -129,8 +124,8 @@ $LogPrueba = Join-Path $env:TEMP "videos_educativos_prueba.log"
 # El registro del programa sale por la salida de errores: se redirige con cmd para que PowerShell 5.1 no lo trate como fallo
 cmd /c "`"$VenvPy`" main.py --topic `"Prueba de instalacion`" --dry-run > `"$LogPrueba`" 2>&1"
 if ($LASTEXITCODE -ne 0) { Fallo "La prueba de arranque falló. Detalle en $LogPrueba" }
-cmd /c "`"$VenvPy`" -c `"import app`" >> `"$LogPrueba`" 2>&1"
-if ($LASTEXITCODE -ne 0) { Fallo "La ventana del programa no se pudo cargar. Detalle en $LogPrueba" }
+cmd /c "`"$VenvPy`" -c `"import app, faster_whisper`" >> `"$LogPrueba`" 2>&1"
+if ($LASTEXITCODE -ne 0) { Fallo "Falta alguna librería del programa. Detalle en $LogPrueba" }
 Ok "El programa arranca correctamente"
 
 # WebView2: la ventana del programa. Viene con Windows 11 y con Windows 10 actualizado.

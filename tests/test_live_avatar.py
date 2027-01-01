@@ -18,7 +18,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from fastapi.testclient import TestClient  # noqa: E402
+try:
+    import TikTokLive  # noqa: E402, F401
+    from fastapi.testclient import TestClient  # noqa: E402
+except ImportError:
+    raise unittest.SkipTest("los directos se instalan aparte: live_avatar/requirements.txt")
 
 from live_avatar.avatar_assets import ensure_host_avatar  # noqa: E402
 from live_avatar.chat_reader import extract_comment_payload, extract_gift_payload  # noqa: E402

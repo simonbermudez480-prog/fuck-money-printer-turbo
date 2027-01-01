@@ -17,7 +17,7 @@ Para ser justos: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTu
 ## Instalarla
 
 1. Descarga el ZIP de [Releases](https://github.com/simonbermudez480-prog/fuck-money-printer-turbo/releases/latest) y descomprímelo en una ruta corta, como `C:\docs`.
-2. Doble clic en `instalar.bat`: instala Python si no lo tienes, las librerías y FFmpeg. Ocupa unos 3 GB.
+2. Doble clic en `instalar.bat`: instala Python 3.12 si no lo tienes, las librerías y FFmpeg. Ocupa unos 3 GB.
 3. Consigue gratis una [clave de Gemini](https://aistudio.google.com/apikey) y pégala en el archivo `.env`, después de `GEMINI_API_KEY=`. Las demás claves son opcionales y están explicadas ahí mismo.
 4. Abre *Videos Educativos*.
 

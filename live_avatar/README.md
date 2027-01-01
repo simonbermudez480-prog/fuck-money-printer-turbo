@@ -14,6 +14,11 @@ Sistema interactivo **«Trivia y Duelos Históricos»** impulsado por **Gemini L
 
 ## Arranque rápido
 
+### 0. Instalar lo que necesita (una vez, después de `instalar.bat`)
+```bash
+.venv\Scripts\python -m pip install -r live_avatar/requirements.txt
+```
+
 ### 1. Abrir la sala de control y el escenario
 Haz doble clic en **`Abrir_Live_IA.bat`** o ejecuta en consola:
 ```bash

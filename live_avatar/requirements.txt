@@ -1,0 +1,5 @@
+# Solo para los directos. Después de instalar.bat: .venv\Scripts\python -m pip install -r live_avatar/requirements.txt
+TikTokLive==7.0.1
+fastapi==0.141.1
+uvicorn==0.52.4
+sounddevice==0.5.6

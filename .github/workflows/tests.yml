@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install from scratch, as on a PC without Python
+        run: |
+          Rename-Item C:/Windows/py.exe py.off -ErrorAction SilentlyContinue
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'Python' }) -join ';'
+          ./instalar.ps1 -SinAccesoDirecto
+      - name: Python tests
+        run: .venv/Scripts/python -m unittest discover -s tests
+      - name: Rust tests
+        run: cargo test --release --locked --manifest-path estudio/Cargo.toml
