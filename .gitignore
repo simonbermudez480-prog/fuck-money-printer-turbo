@@ -20,11 +20,14 @@ __pycache__/
 
 # Archivos de trabajo temporales y clips intermedios
 assets/temp/
+/cache/
 *.mp3
+!assets/sonidos/*.mp3
 *.jpg
 *.jpeg
 *.png
-!screenshots/*.png
+!docs/*.png
+!estudio/**/*.png
 
 # Salidas de video finales y logs
 output/*.mp4
@@ -35,6 +38,8 @@ assets/jobs/
 assets/images/
 assets/audio/
 assets/subtitles/
+assets/music/*.wav
+assets/sfx/*.wav
 assets/script.json
 assets/aligned_scenes.json
 logs/
@@ -43,6 +48,26 @@ logs/
 # Backups locales
 backups/
 
+# Solo en el equipo: pruebas sueltas, capturas de trabajo, apuntes internos y la web de crónicas
+/scratch/
+/screenshots/
+/.planning/
+/web_hub/
+/prototypes/ruta_b_motion/out/
+node_modules/
+
+# Salida de una orden de terminal guardada por error con el nombre reservado de Windows
+/nul
+
+# Aplicación compilada (Fase 48): se genera con estudio/compilar.ps1
+/Videos Educativos.exe
+estudio/target/
+
 # Paquete portátil (Fase 19)
 tools/
 dist/
+
+# Datos efímeros de transmisiones en vivo (Fase 24)
+live_avatar/sessions/
+live_avatar/cache/
+!live_avatar/static/avatar_host.png
