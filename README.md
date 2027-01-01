@@ -69,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File estudio\compilar.ps1  # the Rust app (n
 ```powershell
 .venv\Scripts\python -m unittest discover -s tests              # no keys or internet needed
 cargo test --release --manifest-path estudio\Cargo.toml
-.venv\Scripts\python main.py --topic "El Vasa" --format historia # everything also works from the terminal
+.venv\Scripts\python main.py --topic "El Vasa" --format historia # it also works from the terminal
 ```
 
 | Step | Where |
