@@ -1,226 +1,89 @@
-# 🎬 Video Automation Pipeline (100% Autónomo)
+# fuck-money-printer-turbo
 
-Pipeline en Python 100% automatizado y ejecutable mediante un único comando para la producción integral de videos educativos y virales en formatos **Vertical 9:16 (Shorts/Reels/TikTok)** y **Horizontal 16:9**, con generación automática de copies/hashtags por IA y publicación multi-plataforma:
+**Short history documentaries that check their facts before they open their mouth.**
 
-$$\text{Idea / Tema} \longrightarrow \text{Guion Estructurado} \longrightarrow \text{Voz Natural} \longrightarrow \text{Timestamps/Whisper} \longrightarrow \text{Imágenes (9:16 / 16:9)} \longrightarrow \text{Ken Burns + Subs Seguros} \longrightarrow \text{Copies IA} \longrightarrow \text{Shorts / Reels / TikTok}$$
+English · [Español](README.es.md)
 
----
+![Excerpts from three videos: a story, a "Who am I?" riddle and a "Myth or true" verdict](docs/sample.webp)
 
-## 🚀 Inicio Rápido (Un Solo Comando)
+<sub>Excerpts from three videos made with it: a story, a "Who am I?" riddle and a "Myth or true" round. The pictures are real archive material, except the blurred silhouette, which is AI. The narration is in Spanish.</sub>
 
-### 1. Formato Vertical (Shorts, Reels, TikTok) con Paquete Social y Publicación:
-```bash
-python main.py --topic "La biblioteca de Alejandria" --aspect-ratio 9:16 --publish-all
-```
+## Why the name
 
-### 2. Modo Masivo / Batch (Múltiples Videos sin sobreescritura):
-```bash
-python main.py --topic "Tema 1" "Tema 2" "Tema 3" --aspect-ratio 9:16 --publish-all
-# O desde un archivo con un tema por línea:
-python main.py --topics-file temas.txt --aspect-ratio 9:16 --publish-all
-```
+I didn't like MoneyPrinterTurbo, so I built my own.
 
-### 3. Documental Panorámico Horizontal 16:9:
-```bash
-python main.py --topic "El misterio de los Agujeros Negros" --aspect-ratio 16:9 --duration-minutes 3.5
-```
+To be fair: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) runs on Windows, macOS and Linux, speaks many languages and has far more integrations. If you want a video about anything, in minutes, use it.
 
----
+This one does a single thing. You give it a person, a place or an event, and it makes a vertical documentary from an encyclopedia article and real archive photos. This project shares no code with MoneyPrinterTurbo and is not affiliated with it.
 
-## 📦 Estructura del Proyecto
+## What it does
 
-```text
-Videos educativos/
-├── assets/
-│   ├── audio/              # narration.mp3 generado por TTS
-│   ├── images/             # Imágenes 16:9 por escena (scene_001.png, ...)
-│   ├── subtitles/          # Subtítulos sincronizados (subtitles.srt)
-│   ├── temp/               # Clips de video temporales renderizados
-│   ├── script.json         # Guion estructurado por escenas
-│   └── aligned_scenes.json # Escenas con timestamps calculados por Whisper
-├── output/
-│   └── video_final.mp4     # Video final ensamblado en 1080p @ 30fps
-├── src/
-│   ├── config.py           # Configuración central y validación de rutas
-│   ├── logger.py           # Logging profesional con Loguru y marcas de tiempo
-│   ├── script_generator.py # Guion y prompts visuales (Gemini / DeepSeek)
-│   ├── voice_synthesizer.py# Síntesis de voz (ElevenLabs con fallback a Edge-TTS)
-│   ├── audio_processor.py  # Faster-Whisper, silencios Pydub y generador SRT
-│   ├── image_generator.py  # Generación de imágenes 16:9 (Imagen 3 / Fal / Pollinations)
-│   ├── video_assembler.py  # Montaje FFmpeg, Ken Burns (zoompan) y quemado de subtítulos
-│   └── youtube_uploader.py # Subida oficial a YouTube (YouTube Data API v3)
-├── main.py                 # Orquestador CLI unificado con argparse
-├── requirements.txt        # Dependencias de Python
-├── .env.example            # Plantilla de variables de entorno
-└── .env                    # Configuración activa del usuario
-```
+- **Reads before it writes.** The script starts from the Wikipedia article. A second pass checks every sentence against it, and what the article doesn't support is rewritten or removed.
+- **Shows the real thing.** Photos come from Wikimedia Commons, with author and license in the video description. A vision model rejects the ones that don't match the sentence. With no honest picture, it draws a map, a number or the sentence itself. AI images say so on screen.
+- **Fights filler.** A "test viewer" reads the draft and marks where people would leave. You pick one of three openings, and the last frame is the first one, so it loops.
+- **Renders with its own engine.** One Rust program: depth-based 3D camera on old photos, NASA satellite maps, word-by-word captions, synthesized music and recorded ambient sound. The preview and the MP4 come from the same code.
+- **Lets you fix one sentence.** Change a line or its tone and only that line is recorded again, with the same voice.
+- **Publishes when you say so.** YouTube directly; Instagram, TikTok and Facebook through Buffer. Nothing goes out until you press the button.
 
----
+Four formats: *Historia* (story), *¿Quién soy?* (who am I?), *Mito o verdad* (myth or true) and *Ranking*.
 
-## 🛠️ Requisitos e Instalación
+![The editor: preview on the left, title, sounds and three openings on the right](docs/app.webp)
 
-### 1. Requisitos Previos
-- **Python 3.10+** (Probado y optimizado en Python 3.12).
-- **FFmpeg 6.0+** instalado y accesible en el PATH del sistema (`ffmpeg -version`).
+## Try it on Windows 10 or 11
 
-### 2. Instalación de Dependencias
-```bash
-python -m pip install -r requirements.txt
-```
+1. Download the ZIP from [Releases](https://github.com/simonbermudez480-prog/fuck-money-printer-turbo/releases/latest) and unzip it somewhere with a short path, like `C:\docs`.
+2. Double-click `instalar.bat`. It installs Python if you don't have it, the libraries and FFmpeg. It needs about 3 GB.
+3. Get a free [Gemini API key](https://aistudio.google.com/apikey) and paste it in the `.env` file, after `GEMINI_API_KEY=`.
+4. Open *Videos Educativos*, type a topic and press *Crear video*.
 
-### 3. Configuración de Variables de Entorno (`.env`)
-Copia `.env.example` a `.env` y define tus claves:
+Windows will warn you that the program isn't signed. If you'd rather not trust it, build it yourself (below).
 
-```ini
-# --- 1. LLM / Guion ---
-LLM_PROVIDER=gemini              # gemini | deepseek
-GEMINI_API_KEY=tu_api_key_aqui
-DEEPSEEK_API_KEY=tu_api_key_aqui
+A one-minute video took me about 11 minutes, most of them waiting for free APIs.
 
-# --- 2. Síntesis de Voz (TTS) ---
-TTS_PROVIDER=edge-tts            # elevenlabs | edge-tts (edge-tts es 100% gratuito)
-ELEVENLABS_API_KEY=tu_api_key_aqui
-ELEVENLABS_VOICE_ID=21m00Tcm4TlvDq8ikWAM
-EDGE_TTS_VOICE=es-ES-AlvaroNeural
+| Key in `.env` | What it's for | Needed? |
+|---|---|---|
+| `GEMINI_API_KEY` | Script, voice and checks | Yes. The free tier is enough for a few videos a day |
+| `PEXELS_API_KEY` | Extra stock clips, labelled as such | Optional |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | AI images when there is no photo | Optional |
+| `BUFFER_ACCESS_TOKEN` | Publishing to Instagram, TikTok and Facebook; reading comments | Only to publish |
+| `OPENROUTER_API_KEY` | A second AI that reviews automatic replies | Optional |
 
-# --- 3. Detección Acústica ---
-WHISPER_MODEL=base               # tiny | base | small
-WHISPER_DEVICE=cpu               # cpu | cuda
+YouTube is connected from the app's settings with your own Google credentials.
 
-# --- 4. Generación Visual ---
-IMAGE_PROVIDER=pollinations      # imagen | fal | stability | pollinations
-IMAGE_API_KEY=tu_api_key_aqui
+## Before you get excited
 
-# --- 5. YouTube Data API v3 ---
-YOUTUBE_CLIENT_SECRET_FILE=client_secrets.json
-YOUTUBE_PRIVACY_STATUS=private  # private | unlisted | public
-```
+- **Windows only.** The interface, the voice and the prompts are in Spanish.
+- **Its film library is Venezuelan:** 141 shots from public-domain films of 1929, 1956 and 1961, because that's what my channel is about. You can add your own with `catalogar_pelicula.py`.
+- **It gets things wrong.** The fact-checker and the image reviewer are AIs too. Watch the whole video before you publish it.
+- **Automatic replies to comments** exist and are off by default. A second AI reviews each one, and anything delicate is left for you.
 
----
-
-## ⚙️ Descripción Detallada de Módulos
-
-### 1. `src/script_generator.py` (Guion y Prompts)
-- Diseña un guion estructurado con:
-  - **Metadatos CTR:** Título cautivador, descripción estructurada con llamada a la acción y etiquetas SEO.
-  - **Narración Continua:** Guion redactado en español neutro con ritmo documental.
-  - **División por Escenas:** Cada escena contiene el texto exacto a narrar y un prompt cinematográfico en inglés detallado para ratio 16:9 (describiendo iluminación, composición de cámara, paleta de colores y texturas 8k).
-- Soporte dual: **Google Gemini 2.5 Flash** (vía SDK `google-genai` con respuesta JSON garantizada) y **DeepSeek-Chat** (vía protocolo OpenAI). Incluye generador de contingencia inteligente para pruebas sin API key.
-
-### 2. `src/voice_synthesizer.py` (Síntesis de Voz)
-- Motor primario: **ElevenLabs** (`eleven_multilingual_v2`) con modulación natural y control de estabilidad.
-- Motor secundario: **Microsoft Edge-TTS** (redes neuronales en español como `es-ES-AlvaroNeural`), 100% gratuito, sin necesidad de tokens ni API keys.
-- Detección y fallback automático ante cuota excedida o fallos de red.
-
-### 3. `src/audio_processor.py` (Alineación y Detección de Pausas)
-- Reemplaza la necesidad de herramientas manuales mediante transcripción local con **Faster-Whisper**.
-- Extrae timestamps a nivel de palabra y segmento.
-- Analiza silencios acústicos con **Pydub** para ajustar los cortes de escena en los puntos de silencio natural.
-- Genera y exporta el archivo de subtítulos sincronizados `assets/subtitles/subtitles.srt`.
-
-### 4. `src/image_generator.py` (Generación de Imágenes)
-- Multi-proveedor: Google Imagen 3, Fal.ai (Flux Schnell/Dev), Stability AI y Pollinations.
-- Exporta imágenes en horizontal 16:9 (`scene_{idx:03d}.png`).
-- Incluye generador cinemático procedural local para asegurar que la renderización continúe sin interrupciones ante fallos de conexión.
-
-### 5. `src/video_assembler.py` (Montaje FFmpeg, Ken Burns Dinámico y Xfade)
-- **Efecto Ken Burns de Alto Rango:** Utiliza el filtro `zoompan` de FFmpeg con velocidad y zoom incrementados (1.0x a 1.38x, paneos completos L->R y R->L, empujes diagonales), garantizando un movimiento vivo y continuo.
-- **Transiciones Suaves con `xfade`:** Aplica fundidos cruzados cinemáticos de 0.5 segundos entre cada cambio de escena sin desfasar el audio gracias al cálculo de headroom adaptativo.
-- **Quemado de Subtítulos:** Inyecta subtítulos con borde negro sólido y sombra (`MarginV=35`, fuente Arial negrita), garantizando contraste y legibilidad según WCAG en cualquier fondo.
-- **Exportación:** Produce el archivo [`output/video_final.mp4`](file:///c:/Users/simon/OneDrive/Documents/Videos%20educativos/output/video_final.mp4) a **1080p (1920x1080) @ 30 FPS**.
-
-### 6. `src/youtube_uploader.py` (Publicación en YouTube)
-- Utiliza la API oficial `google-api-python-client` y `google-auth-oauthlib`.
-- Sube el video mediante transferencia reanudable (resumable upload) reportando el porcentaje de carga.
-- Configura automáticamente título, descripción, etiquetas y estado de privacidad (`private`, `unlisted`, `public`).
-- Guarda el token en `token.json` tras el primer inicio de sesión para no solicitar autorización recurrente.
-
-### 6. `src/social_copywriter.py` (Copys y Hashtags Especializados con IA)
-- Genera textos hiper-optimizados según las dinámicas de cada red social usando Gemini o DeepSeek con validación estricta Pydantic:
-  - **YouTube Shorts:** Título con gancho (<58 caracteres + `#Shorts`), descripción SEO y pregunta para comentario fijado.
-  - **Instagram Reels:** Gancho con emoji para retener antes de "...más", caption ordenado, llamada a la acción y 18 hashtags estratégicos.
-  - **TikTok:** Texto conciso (<200 caracteres) y hashtags de alto descubrimiento viral (`#fyp`, `#parati`, `#aprendecontiktok`).
-  - Generador determinista de contingencia para disponibilidad 100% garantizada.
-
-### 7. `src/buffer_publisher.py` (Publicación 100% Automática vía Buffer GraphQL API)
-- Conexión oficial directa con la API GraphQL de Buffer (`https://api.buffer.com`).
-- **Autodescubrimiento Dinámico de Canales:** Detecta automáticamente tus canales vinculados de YouTube Shorts, Instagram Reels y TikTok.
-- **Alojamiento Automático de Video:** Provee la URL directa segura requerida por Buffer para procesar el archivo.
-- **Distribución Simultánea con un Clic:** Publica en las 3 plataformas a la vez con título optimizado, categorización educativa, captions nativos y hashtags virales específicos.
-
-### 8. `src/multiplatform_publisher.py` (Orquestador Multi-Plataforma Híbrido)
-- **Subida Directa por API / Buffer:** Publica simultáneamente vía Buffer GraphQL API, YouTube Data API v3, Meta Graph API y TikTok API.
-- **Paquete de Publicación Listo (`output/social_packages/<slug>_<timestamp>/`):** Siempre exporta el video vertical junto con `youtube_shorts.txt`, `instagram_reels.txt`, `tiktok.txt`, `README.txt` y `social_manifest.json`.
-
----
-
-## 🎛️ Opciones de CLI (`main.py`)
-
-| Argumento | Descripción | Valor por Defecto |
-| :--- | :--- | :--- |
-| `--topic` | Uno o varios temas (ej: `--topic "Tema 1" "Tema 2"`) | `"La teoria de la muerte y el multiverso"` |
-| `--topics-file` | Archivo `.txt` con un tema por línea (procesamiento Batch) | `None` |
-| `--aspect-ratio` | Escala visual: `9:16` (Vertical Shorts/Reels/TikTok) o `16:9` (Horizontal) | `9:16` |
-| `--duration-minutes` | Duración objetivo en minutos (ej: 0.5 para 30s, 1.0 para Shorts, 3.5 para documental) | `1.0` |
-| `--target-words` | Cantidad explícita de palabras para el guion | Automático (~140 ppm) |
-| `--output-dir` | Directorio donde se acumulan los videos generados | `output/` |
-| `--output-name` | Nombre de archivo específico (solo para video individual) | Automático (`<slug>_<ratio>_<fecha>.mp4`) |
-| `--publish`, `--publish-all` | Genera copys con IA y publica/prepara en Shorts, Reels y TikTok | `False` |
-| `--publish-platforms` | Plataformas específicas (`youtube`, `instagram`, `tiktok`, `all`) | Todas si se usa `--publish-all` |
-| `--no-social-pack` | No generar la carpeta de paquete local en `output/social_packages/` | `False` |
-| `--llm-provider` | Proveedor LLM (`gemini`, `deepseek`) | `gemini` |
-| `--tts-provider` | Proveedor TTS (`elevenlabs`, `edge-tts`) | `edge-tts` |
-| `--image-provider` | Proveedor de imágenes (`imagen`, `fal`, `pollinations`, `pexels`) | `pollinations` |
-| `--skip-script` | Usa `assets/script.json` existente sin llamar al LLM | `False` |
-| `--skip-audio` | Usa audio existente sin llamar a TTS | `False` |
-| `--skip-alignment` | Salta Whisper y usa alineación previa | `False` |
-| `--skip-images` | Usa imágenes existentes en disco | `False` |
-| `--skip-video` | Salta el renderizado final de video | `False` |
-| `--no-subtitles` | No quema subtítulos en el video | `False` |
-| `--upload` | Sube únicamente a YouTube vía API v3 | `False` |
-| `--privacy` | Privacidad en YouTube (`private`, `unlisted`, `public`) | `private` |
-| `--dry-run` | Valida credenciales y configuración sin renderizar | `False` |
-| `--clean` | Limpia archivos temporales antes de empezar | `False` |
-
----
-
-## 🔑 Configurar YouTube OAuth (Paso a Paso)
-
-1. Ve a [Google Cloud Console](https://console.cloud.google.com/).
-2. Crea un proyecto y habilita **YouTube Data API v3**.
-3. En la sección **Pantalla de consentimiento de OAuth**, selecciona tipo de usuario **Externo** y añade tu correo como usuario de prueba.
-4. En **Credenciales**, haz clic en **Crear credenciales** -> **ID de cliente de OAuth**.
-5. Selecciona **Tipo de aplicación: Aplicación de escritorio (Desktop App)**.
-6. Descarga el archivo JSON y renómbralo como `client_secrets.json` en la raíz de este proyecto.
-7. Al ejecutar con `--upload`, se abrirá el navegador para autorizar una única vez.
-
-## ⏳ Cola de publicación diferida (`--process-queue`)
-
-Si al publicar no hay cuota de revisión visual disponible (todas las escenas o varias quedan *sin revisar*), el video no se descarta: se guarda en `output/queue/` y el reporte del trabajo queda en estado `queued`.
-
-```bash
-python main.py --process-queue
-```
-
-Este comando re-audita solo las escenas pendientes, vuelve a montar el video con las fusiones finales y lo publica únicamente si supera el control de calidad completo. Los resultados se mueven a `output/queue/done/` (publicado) o `output/queue/needs_review/` (rechazado por la revisión o por ti). Si sigue sin haber cuota, el trabajo se queda en la cola para el próximo intento.
-
-**Aprobación humana:** si el video se produjo sin `--no-approval`, la cola pide confirmación en la terminal; en una ejecución sin terminal (tarea programada) ese trabajo espera en la cola. Para que la cola publique sola, produce el video con `--no-approval`.
-
-**Tarea programada de Windows (cada 3 horas)**, desde PowerShell, ajustando la ruta de Python si hace falta:
+## Build it and test it
 
 ```powershell
-schtasks /Create /TN "VideosEducativos-Cola" /SC HOURLY /MO 3 /TR "cmd /c cd /d \"C:\Users\simon\OneDrive\Documents\Videos educativos\" && python main.py --process-queue --no-approval >> logs\cola.log 2>&1"
+git clone --depth 1 https://github.com/simonbermudez480-prog/fuck-money-printer-turbo.git
+cd fuck-money-printer-turbo
+.\instalar.bat                                                # Python, libraries, FFmpeg
+powershell -ExecutionPolicy Bypass -File estudio\compilar.ps1  # the Rust app (needs https://rustup.rs)
 ```
 
-Con `--no-approval` en la tarea se omite la confirmación también para trabajos encolados que la pedían; quítalo si quieres seguir aprobando a mano.
+```powershell
+.venv\Scripts\python -m unittest discover -s tests              # 590 tests, no keys needed
+cargo test --release --manifest-path estudio\Cargo.toml         # 65 tests
+.venv\Scripts\python main.py --topic "El Vasa" --format historia # everything also works from the terminal
+```
 
-## 🖥️ Interfaz sin comandos (`Abrir_Videos_Educativos.bat`)
+| Step | Where |
+|---|---|
+| Research: article, photos, licenses | `src/research.py`, `src/wiki_media.py` |
+| Script, fact-check, test viewer | `src/script_generator.py`, `src/script_review.py`, `src/viewer.py` |
+| Voice and word timing | `src/voice_synthesizer.py`, `src/audio_processor.py` |
+| Pictures, clips and their review | `src/image_generator.py`, `src/clips.py`, `src/quality_gate.py` |
+| Directing, sound, rendering, desktop app | `estudio/` (Rust and WebGL) |
+| Final review of the finished video | `src/final_review.py` |
+| Publishing, results, comments | `src/youtube_uploader.py`, `src/buffer_publisher.py`, `src/comments.py` |
 
-Doble clic en **`Abrir_Videos_Educativos.bat`** abre la ventana de Videos Educativos (sin consola). Tiene cuatro pestañas:
+`live_avatar/` is a separate experiment: an AI host for history quizzes on TikTok LIVE.
 
-1. **Crear video:** escribe el tema, elige la duración y pulsa *Crear video*. Muestra el avance por pasos (guion, voz, subtítulos, imágenes, montaje). No publica nada.
-2. **Revisar y publicar:** hoja de contacto, resultado del control de calidad, *Ver video*, *Publicar en YouTube, Instagram y TikTok* (pide confirmación) y *Descartar* (no borra archivos).
-3. **Historial:** videos producidos y publicados con enlaces; *Actualizar enlaces* los consulta en Buffer y el doble clic los abre.
-4. **Cola y estado:** espacio libre en disco, saldo de Pollen y la cola de publicación diferida con *Procesar cola ahora*.
+## License
 
-Por debajo usa `main.py` (`--publish-job CARPETA` publica un video ya producido).
+[MIT](LICENSE). Fonts, sounds, films and sample pictures belong to their authors: see [CREDITS.md](CREDITS.md).
