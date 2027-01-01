@@ -40,13 +40,12 @@ Windows will warn you that the program isn't signed. If you'd rather not trust i
 
 A one-minute video took between 11 and 16 minutes in my tests, most of it waiting for free APIs.
 
-| Key in `.env` | What it's for | Needed? |
-|---|---|---|
-| `GEMINI_API_KEY` | Script, voice and checks | Yes. The free tier is enough for two or three videos a day |
-| `PEXELS_API_KEY` | Extra stock clips, labelled as such | Optional |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | AI images when there is no photo | Optional |
-| `BUFFER_ACCESS_TOKEN` | Publishing to Instagram, TikTok and Facebook; reading comments | Only to publish |
-| `OPENROUTER_API_KEY` | A second AI that reviews automatic replies | Optional |
+Gemini is the only key you need, and its free tier is enough for two or three videos a day. The others, all optional, go in the same `.env` file:
+
+- **Publishing** to Instagram, TikTok and Facebook, and reading comments: `BUFFER_ACCESS_TOKEN`.
+- **AI images** when there is no photo: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
+- **More stock photos and clips:** `PEXELS_API_KEY`.
+- **A second AI** that reviews automatic replies: `OPENROUTER_API_KEY`.
 
 YouTube is connected from the app's settings with your own Google credentials.
 
