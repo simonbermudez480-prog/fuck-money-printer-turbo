@@ -12,7 +12,7 @@ English · [Español](README.es.md)
 
 I didn't like MoneyPrinterTurbo, so I built my own.
 
-To be fair: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) runs on Windows, macOS and Linux, speaks many languages and has far more integrations. If you want a video about anything, in minutes, use it.
+To be fair: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) runs on Windows, macOS and Linux, speaks many languages and has far more integrations. If you want a video about anything, use it.
 
 This one does a single thing. You give it a person, a place or an event, and it makes a vertical documentary from an encyclopedia article and real archive photos. This project shares no code with MoneyPrinterTurbo and is not affiliated with it.
 
@@ -20,7 +20,7 @@ This one does a single thing. You give it a person, a place or an event, and it 
 
 - **Reads before it writes.** The script starts from the Wikipedia article. A second pass checks every sentence against it, and what the article doesn't support is rewritten or removed.
 - **Shows the real thing.** Photos come from Wikimedia Commons, with author and license in the video description. A vision model rejects the ones that don't match the sentence. With no honest picture, it draws a map, a number or the sentence itself. AI images say so on screen.
-- **Fights filler.** A "test viewer" reads the draft and marks where people would leave. You pick one of three openings, and the last frame is the first one, so it loops.
+- **Fights filler.** A "test viewer" reads the draft and marks where people would leave. You pick one of three openings, and the ending returns to the first picture, so it loops.
 - **Renders with its own engine.** One Rust program: depth-based 3D camera on old photos, NASA satellite maps, word-by-word captions, synthesized music and recorded ambient sound. The preview and the MP4 come from the same code.
 - **Lets you fix one sentence.** Change a line or its tone and only that line is recorded again, with the same voice.
 - **Publishes when you say so.** YouTube directly; Instagram, TikTok and Facebook through Buffer. Nothing goes out until you press the button.
@@ -38,11 +38,11 @@ Four formats: *Historia* (story), *¿Quién soy?* (who am I?), *Mito o verdad* (
 
 Windows will warn you that the program isn't signed. If you'd rather not trust it, build it yourself (below).
 
-A one-minute video took me about 11 minutes, most of them waiting for free APIs.
+A one-minute video took between 11 and 16 minutes in my tests, most of it waiting for free APIs.
 
 | Key in `.env` | What it's for | Needed? |
 |---|---|---|
-| `GEMINI_API_KEY` | Script, voice and checks | Yes. The free tier is enough for a few videos a day |
+| `GEMINI_API_KEY` | Script, voice and checks | Yes. The free tier is enough for two or three videos a day |
 | `PEXELS_API_KEY` | Extra stock clips, labelled as such | Optional |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | AI images when there is no photo | Optional |
 | `BUFFER_ACCESS_TOKEN` | Publishing to Instagram, TikTok and Facebook; reading comments | Only to publish |

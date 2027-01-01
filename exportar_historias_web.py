@@ -205,6 +205,10 @@ if __name__ == "__main__":
     parser.add_argument("--expand-job", help="Ruta de un trabajo para generar su crónica extendida y luego exportar.")
     parser.add_argument("--deploy", action="store_true", help="Despliega a Vercel tras exportar.")
     args = parser.parse_args()
+    if not (WEB_DIR / "package.json").is_file():
+        from src.logger import logger
+        logger.error("Esta copia no incluye la web de crónicas (carpeta web_hub).")
+        sys.exit(1)
 
     if args.expand_job:
         from src.web_chronicle import generate_extended_chronicle_for_job, sync_and_deploy_web

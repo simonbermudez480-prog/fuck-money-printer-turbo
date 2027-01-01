@@ -12,7 +12,7 @@ Aplicación de escritorio para Windows que convierte un tema en un video documen
 
 No me gustó MoneyPrinterTurbo, así que hice el mío.
 
-Para ser justos: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) funciona en Windows, macOS y Linux, habla muchos idiomas y se conecta con muchas más cosas. Si quieres un video de cualquier tema en minutos, usa ese. Este hace una sola cosa: documentales verticales a partir de un artículo de enciclopedia y fotos de archivo reales. No comparte código con él ni tiene relación con sus autores.
+Para ser justos: [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) funciona en Windows, macOS y Linux, habla muchos idiomas y se conecta con muchas más cosas. Si quieres un video de cualquier tema, usa ese. Este hace una sola cosa: documentales verticales a partir de un artículo de enciclopedia y fotos de archivo reales. No comparte código con él ni tiene relación con sus autores.
 
 ## Instalarla
 

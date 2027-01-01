@@ -1,5 +1,7 @@
 # Instalar Videos Educativos en otra PC
 
+> Esta guía es para el paquete privado que crea `empaquetar.bat`, que lleva tus claves. Para instalarlo desde GitHub, sigue el [README](README.es.md#instalarla).
+
 Guía para instalar el programa en una PC con Windows 10 u 11, sin usar comandos.
 
 ## Lo que necesitas
@@ -57,6 +59,15 @@ El programa sube cada video a un repositorio público de GitHub (`video-assets`)
    GITHUB_CDN_TOKEN=github_pat_xxxxxxxxxxxxxxxx
    ```
    Guarda el archivo. No pegues el token en chats ni correos.
+
+## Publicar una versión en GitHub
+
+Sin claves: solo lo que está en Git más el programa compilado.
+
+```bash
+git archive --format=zip --prefix=fuck-money-printer-turbo/ --add-file="Videos Educativos.exe" -o dist/fuck-money-printer-turbo-windows.zip HEAD
+gh release create vX.Y.Z dist/fuck-money-printer-turbo-windows.zip
+```
 
 ## Volver a generar el paquete (en la PC principal)
 
