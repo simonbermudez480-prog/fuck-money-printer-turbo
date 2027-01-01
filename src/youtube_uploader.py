@@ -1,178 +1,160 @@
 """
-Módulo de Publicación Automatizada en YouTube.
-Utiliza la API oficial de Google:
-- google-api-python-client
-- google-auth-oauthlib
-- google-auth-httplib2
-
-Soporta subida reanudable (resumable upload) y modos de privacidad:
-- private (por defecto para revisión previa segura)
-- unlisted
-- public
+YouTube sin intermediarios: la cuenta se conecta una vez desde la aplicación y desde entonces los videos
+se suben, se programan y se consultan con la API oficial.
 """
+from datetime import datetime, timezone
+import json
 import os
-import time
 from pathlib import Path
+import re
+import time
 from typing import List, Optional
 
+from google.auth.exceptions import GoogleAuthError, RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
+from oauthlib.oauth2 import OAuth2Error
 
-from src.config import settings
+from src.config import CACHE_DIR, ROOT_DIR, settings
 from src.logger import logger
 
-# Alcance requerido para subir videos a YouTube
-YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+# Subir videos, leer su estado y sus cifras y saber en qué segundo se va la gente; nada más de la cuenta.
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"]
+SECRETS_FILE = ROOT_DIR / settings.YOUTUBE_CLIENT_SECRET_FILE
+TOKEN_FILE = ROOT_DIR / settings.YOUTUBE_TOKEN_FILE
+CHANNEL_FILE = CACHE_DIR / "youtube.json"  # nombre del canal conectado, para enseñarlo en la aplicación
+WATCH_URL = "https://youtu.be/{}"
+RECONNECT = "YouTube pide que vuelvas a conectar la cuenta. Hazlo en Ajustes."
+CHUNK_BYTES = 4 * 1024 * 1024
+MAX_RETRIES = 5
+_REASONS = {
+    "uploadLimitExceeded": "YouTube no admite más videos hoy en este canal. Prueba mañana.",
+    "quotaExceeded": "Se agotó el cupo diario de la API de YouTube. Prueba mañana.",
+    "rateLimitExceeded": "YouTube recibió demasiadas peticiones seguidas. Prueba en unos minutos.",
+    "youtubeSignupRequired": "Esa cuenta de Google no tiene un canal de YouTube. Crea el canal o conecta la cuenta que lo tiene.",
+    "accessNotConfigured": "Falta activar «YouTube Data API v3» en tu proyecto de Google. El enlace está en Ajustes.",
+    "authError": RECONNECT,
+    "insufficientPermissions": RECONNECT,
+}
 
 
-def get_authenticated_service(
-    client_secrets_path: Optional[Path] = None,
-    token_path: Optional[Path] = None,
-):
-    """
-    Gestiona la autenticación OAuth 2.0 y retorna el cliente oficial de YouTube.
-    Si ya existe token.json, lo reutiliza y refresca automáticamente.
-    """
-    secrets_file = client_secrets_path or Path(settings.YOUTUBE_CLIENT_SECRET_FILE)
-    token_file = token_path or Path(settings.YOUTUBE_TOKEN_FILE)
+class NotConnected(RuntimeError):
+    """Falta el permiso del usuario; el mensaje dice qué hacer."""
 
-    credentials = None
 
-    if token_file.exists():
-        logger.info("Cargando credenciales existentes desde: {}", token_file)
-        try:
-            credentials = Credentials.from_authorized_user_file(str(token_file), YOUTUBE_SCOPES)
-        except Exception as e:
-            logger.warning("No se pudo cargar token existente: {}. Reautenticando...", e)
-            credentials = None
+def is_connected() -> bool:
+    return TOKEN_FILE.is_file()
 
-    # Refrescar si está expirado
-    if credentials and credentials.expired and credentials.refresh_token:
-        logger.info("Refrescando token de acceso expirado...")
-        try:
+
+def _save(credentials: Credentials) -> None:
+    tmp = TOKEN_FILE.with_suffix(".json.tmp")
+    tmp.write_text(credentials.to_json(), encoding="utf-8")
+    tmp.replace(TOKEN_FILE)
+
+
+def service(name: str = "youtube", version: str = "v3"):
+    """Cliente de YouTube, o de sus estadísticas, con el permiso guardado. Publicar nunca abre el navegador: eso solo lo hace `connect`."""
+    if not is_connected():
+        raise NotConnected("YouTube no está conectado. Conéctalo en Ajustes.")
+    try:
+        credentials = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        if not credentials.valid:
             credentials.refresh(Request())
-            with open(token_file, "w", encoding="utf-8") as f:
-                f.write(credentials.to_json())
-        except Exception as e:
-            logger.warning("Error al refrescar credenciales: {}. Se solicitará nuevo inicio de sesión.", e)
-            credentials = None
-
-    # Si no hay credenciales válidas, iniciar flujo interactivo
-    if not credentials or not credentials.valid:
-        if not secrets_file.exists():
-            raise FileNotFoundError(
-                f"No se encontró el archivo de credenciales de YouTube: '{secrets_file}'.\n"
-                "Para habilitar la subida automática a YouTube:\n"
-                "1. Entra a Google Cloud Console (https://console.cloud.google.com/)\n"
-                "2. Habilita 'YouTube Data API v3'.\n"
-                "3. Crea credenciales de tipo 'OAuth 2.0 Client IDs' (Tipo: Aplicación de escritorio / Desktop App).\n"
-                f"4. Descarga el JSON y guárdalo en la raíz como '{secrets_file.name}'."
-            )
-
-        logger.info("Iniciando flujo de autorización en el navegador...")
-        flow = InstalledAppFlow.from_client_secrets_file(str(secrets_file), YOUTUBE_SCOPES)
-        credentials = flow.run_local_server(port=0)
-
-        # Guardar credenciales para próximas ejecuciones
-        token_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(token_file, "w", encoding="utf-8") as f:
-            f.write(credentials.to_json())
-        logger.success("Credenciales OAuth guardadas exitosamente en: {}", token_file)
-
-    return build("youtube", "v3", credentials=credentials)
+            _save(credentials)
+    except (RefreshError, ValueError) as exc:
+        logger.warning("El permiso de YouTube ya no vale: {}", exc)
+        raise NotConnected(RECONNECT) from exc
+    return build(name, version, credentials=credentials, cache_discovery=False)
 
 
-def upload_video_to_youtube(
-    video_path: Path,
-    title: str,
-    description: str,
-    tags: List[str],
-    privacy_status: Optional[str] = None,
-    category_id: str = "27",  # 27 = Educación en YouTube
-) -> str:
-    """
-    Sube un video a YouTube con carga reanudable y reporte de progreso.
-    Devuelve la URL directa del video (ej: https://youtu.be/xxxx).
-    """
-    if not video_path.exists():
+def connect() -> str:
+    """Pide permiso en el navegador y lo guarda. Devuelve el nombre del canal."""
+    if not SECRETS_FILE.is_file():
+        raise NotConnected("Falta la clave de Google. Sigue los pasos de Ajustes.")
+    logger.info("Abriendo el navegador. Elige la cuenta de tu canal y pulsa Permitir.")
+    os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"  # si falta una casilla se explica abajo, en vez de fallar con un aviso técnico
+    done = "Listo. YouTube ya está conectado: puedes cerrar esta pestaña y volver a Videos Educativos."
+    try:
+        flow = InstalledAppFlow.from_client_secrets_file(str(SECRETS_FILE), SCOPES)
+        credentials = flow.run_local_server(port=0, timeout_seconds=300, success_message=done, authorization_prompt_message="",
+                                            access_type="offline", prompt="consent")
+    except (AttributeError, GoogleAuthError, OAuth2Error) as exc:  # sin respuesta en cinco minutos, o cancelado
+        raise NotConnected("No llegó el permiso de Google. Vuelve a intentarlo.") from exc
+    except ValueError as exc:
+        raise NotConnected("Esa clave no es de una aplicación de escritorio. Descárgala otra vez siguiendo los pasos de Ajustes.") from exc
+    if not set(SCOPES) <= set(credentials.granted_scopes or credentials.scopes or []):
+        raise NotConnected("Falta un permiso. Vuelve a conectar y marca las tres casillas.")
+    channels = build("youtube", "v3", credentials=credentials, cache_discovery=False).channels()
+    try:
+        found = channels.list(part="snippet", mine=True).execute().get("items") or []
+    except HttpError as exc:
+        raise NotConnected(explain(exc)) from exc
+    if not found:
+        raise NotConnected(_REASONS["youtubeSignupRequired"])
+    _save(credentials)
+    title = found[0]["snippet"]["title"]
+    CHANNEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CHANNEL_FILE.write_text(json.dumps({"channel": title}, ensure_ascii=False), encoding="utf-8")
+    return title
+
+
+def explain(error: Exception) -> str:
+    """Motivo de YouTube en lenguaje llano."""
+    if not isinstance(error, HttpError):
+        return str(error)
+    try:
+        details = json.loads(error.content.decode("utf-8"))["error"]
+        reason = (details.get("errors") or [{}])[0].get("reason", "")
+        return _REASONS.get(reason) or f"YouTube rechazó el video: {details.get('message') or reason or error.resp.status}"
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return f"YouTube rechazó el video (HTTP {error.resp.status})."
+
+
+def _plain(text: str, limit: int) -> str:
+    """YouTube rechaza el video entero si el texto lleva < o >."""
+    return re.sub(r" *[<>]+ *", " ", text).strip()[:limit]
+
+
+def _tags(tags: List[str]) -> List[str]:
+    """Las etiquetas caben hasta 500 letras; las que llevan espacios cuentan dos más."""
+    kept, used = [], 0
+    for tag in dict.fromkeys(_plain(t, 100).lstrip("#") for t in tags):
+        size = len(tag) + (2 if " " in tag else 0) + 1
+        if tag and used + size <= 500:
+            kept.append(tag)
+            used += size
+    return kept
+
+
+def upload_video_to_youtube(video_path: Path, title: str, description: str, tags: List[str], privacy_status: Optional[str] = None,
+                            publish_at: Optional[datetime] = None, ai_generated: bool = False, category_id: str = "27") -> str:
+    """Sube el video por partes y devuelve su identificador. Con `publish_at` queda privado hasta esa hora."""
+    if not video_path.is_file():
         raise FileNotFoundError(f"El archivo de video a subir no existe: {video_path}")
-
-    selected_privacy = (privacy_status or settings.YOUTUBE_PRIVACY_STATUS).lower()
-    if selected_privacy not in ["private", "unlisted", "public"]:
-        logger.warning("Estado de privacidad '{}' inválido. Usando 'private'.", selected_privacy)
-        selected_privacy = "private"
-
-    logger.info("Preparando subida de video a YouTube...")
-    logger.info("Título: {}", title)
-    logger.info("Privacidad: {}", selected_privacy)
-
-    youtube = get_authenticated_service()
-
-    # Construir metadatos del video
-    body = {
-        "snippet": {
-            "title": title[:100],  # Límite estricto de YouTube: 100 caracteres
-            "description": description[:5000],  # Límite de descripción
-            "tags": tags[:50],  # Máximo de tags recomendados
-            "categoryId": category_id,
-        },
-        "status": {
-            "privacyStatus": selected_privacy,
-            "selfDeclaredMadeForKids": False,
-        },
-    }
-
-    # Carga de medios en trozos de 4MB para evitar desconexiones
-    media = MediaFileUpload(
-        str(video_path),
-        chunksize=4 * 1024 * 1024,
-        resumable=True,
-        mimetype="video/mp4",
-    )
-
-    request = youtube.videos().insert(
-        part="snippet,status",
-        body=body,
-        media_body=media,
-    )
-
-    logger.info("Iniciando transferencia de bytes hacia YouTube...")
-    response = None
-    retry_count = 0
-    max_retries = 5
-
+    status = {"privacyStatus": privacy_status or settings.YOUTUBE_PRIVACY_STATUS, "selfDeclaredMadeForKids": False, "containsSyntheticMedia": ai_generated}
+    if publish_at:
+        status.update(privacyStatus="private", publishAt=publish_at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    body = {"snippet": {"title": _plain(title, 100), "description": _plain(description, 4900), "tags": _tags(tags), "categoryId": category_id,
+                        "defaultLanguage": "es", "defaultAudioLanguage": "es"}, "status": status}
+    media = MediaFileUpload(str(video_path), chunksize=CHUNK_BYTES, resumable=True, mimetype="video/mp4")
+    request = service().videos().insert(part="snippet,status", body=body, media_body=media)
+    logger.info("Subiendo a YouTube: {} ({})", body["snippet"]["title"], status.get("publishAt") or status["privacyStatus"])
+    response, failures = None, 0
     while response is None:
         try:
-            status, response = request.next_chunk()
-            if status:
-                progress = int(status.progress() * 100)
-                logger.info("Progreso de subida a YouTube: {}%", progress)
-        except HttpError as e:
-            if e.resp.status in [500, 502, 503, 504]:
-                retry_count += 1
-                if retry_count > max_retries:
-                    raise
-                wait_time = 2 ** retry_count
-                logger.warning("Error de servidor {}. Reintentando en {}s...", e.resp.status, wait_time)
-                time.sleep(wait_time)
-            else:
-                logger.error("Error HTTP irrecuperable al subir video: {}", e)
+            progress, response = request.next_chunk()
+            failures = 0
+            if progress:
+                logger.info("Progreso de subida a YouTube: {}%", int(progress.progress() * 100))
+        except (HttpError, OSError) as exc:
+            failures += 1
+            if failures > MAX_RETRIES or (isinstance(exc, HttpError) and exc.resp.status < 500):
                 raise
-        except Exception as e:
-            retry_count += 1
-            if retry_count > max_retries:
-                raise
-            wait_time = 2 ** retry_count
-            logger.warning("Error de conexión {}. Reintentando en {}s...", e, wait_time)
-            time.sleep(wait_time)
-
-    video_id = response.get("id")
-    video_url = f"https://youtu.be/{video_id}"
-    logger.success("¡Video publicado exitosamente en YouTube!")
-    logger.success("ID del video: {}", video_id)
-    logger.success("Enlace: {}", video_url)
-    return video_url
+            logger.warning("Corte al subir a YouTube ({}). Se retoma en {} s.", exc, 2 ** failures)
+            time.sleep(2 ** failures)
+    logger.success("YouTube recibió el video: {}", WATCH_URL.format(response["id"]))
+    return response["id"]

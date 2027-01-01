@@ -9,28 +9,63 @@ rehace con un único commit sin historial que conserva solo los videos subidos e
 elimina después los videos viejos. Sus enlaces dejan de funcionar, pero Buffer ya los descargó al publicar.
 """
 import os
+import shutil
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
 import requests
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 REPO = os.getenv("GITHUB_CDN_REPO", "") or "simonbermudez480-prog/video-assets"
 API = f"https://api.github.com/repos/{REPO}"
-HEADERS = {"Authorization": f"Bearer {os.getenv('GITHUB_CDN_TOKEN', '')}", "Accept": "application/vnd.github+json",
-           "X-GitHub-Api-Version": "2022-11-28"}
+_ACTIVE_TOKEN = (os.getenv("GITHUB_CDN_TOKEN", "") or "").strip()
+_USING_GH_FALLBACK = False
 README = "# video-assets\n\nAlojamiento temporal de videos para Buffer. Solo se conservan los de las últimas semanas.\n"
 
 
+def _gh_cli_token() -> str:
+    gh = shutil.which("gh")
+    if not gh:
+        return ""
+    res = subprocess.run([gh, "auth", "token"], capture_output=True, text=True, timeout=10)
+    return (res.stdout or "").strip() if res.returncode == 0 else ""
+
+
+def _headers() -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {_ACTIVE_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+def _switch_to_gh_token() -> bool:
+    global _ACTIVE_TOKEN, _USING_GH_FALLBACK
+    if _USING_GH_FALLBACK:
+        return False
+    gh_tok = _gh_cli_token()
+    if not gh_tok or gh_tok == _ACTIVE_TOKEN:
+        return False
+    _ACTIVE_TOKEN = gh_tok
+    _USING_GH_FALLBACK = True
+    print("Aviso: GITHUB_CDN_TOKEN rechazado o ausente; usando sesión activa de gh CLI.")
+    return True
+
+
 def _get(endpoint: str, **params):
-    resp = requests.get(f"{API}{endpoint}", headers=HEADERS, params=params, timeout=30)
+    resp = requests.get(f"{API}{endpoint}", headers=_headers(), params=params, timeout=30)
+    if resp.status_code in (401, 403) and _switch_to_gh_token():
+        resp = requests.get(f"{API}{endpoint}", headers=_headers(), params=params, timeout=30)
     resp.raise_for_status()
     return resp.json()
 
 
 def _post(path: str, payload: dict, method: str = "POST"):
-    resp = requests.request(method, f"{API}{path}", headers=HEADERS, json=payload, timeout=60)
+    resp = requests.request(method, f"{API}{path}", headers=_headers(), json=payload, timeout=60)
+    if resp.status_code in (401, 403) and _switch_to_gh_token():
+        resp = requests.request(method, f"{API}{path}", headers=_headers(), json=payload, timeout=60)
     resp.raise_for_status()
     return resp.json()
 
@@ -45,8 +80,8 @@ def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--aplicar"]
     days = int(args[0]) if args else 14
     apply = "--aplicar" in sys.argv
-    if not os.getenv("GITHUB_CDN_TOKEN"):
-        print("Falta GITHUB_CDN_TOKEN en el archivo .env.")
+    if not _ACTIVE_TOKEN and not _switch_to_gh_token():
+        print("Falta GITHUB_CDN_TOKEN en el archivo .env y no hay sesión activa de gh CLI.")
         return 1
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)

@@ -133,14 +133,27 @@ cmd /c "`"$VenvPy`" -c `"import app`" >> `"$LogPrueba`" 2>&1"
 if ($LASTEXITCODE -ne 0) { Fallo "La ventana del programa no se pudo cargar. Detalle en $LogPrueba" }
 Ok "El programa arranca correctamente"
 
+# WebView2: la ventana del programa. Viene con Windows 11 y con Windows 10 actualizado.
+$Exe = Join-Path $Root "Videos Educativos.exe"
+$Guia = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+$Claves = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$Guia", "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$Guia", "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$Guia"
+if ((Test-Path $Exe) -and -not ($Claves | Where-Object { Test-Path $_ })) {
+    Write-Host "    Instalando Microsoft WebView2..."
+    $wv = Join-Path $env:TEMP "MicrosoftEdgeWebview2Setup.exe"
+    try {
+        Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile $wv
+        Start-Process $wv -ArgumentList "/silent /install" -Wait
+        Ok "WebView2 instalado"
+    } catch { Aviso "No se pudo instalar WebView2. Descárgalo de https://developer.microsoft.com/microsoft-edge/webview2" }
+}
+
 # 6. Acceso directo
 Paso "6/6 Creando el acceso directo en el escritorio"
 if ($SinAccesoDirecto) { Aviso "Omitido (-SinAccesoDirecto)." } else {
 $escritorio = [Environment]::GetFolderPath("Desktop")
 $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $escritorio "Videos Educativos.lnk"))
-$acceso.TargetPath = Join-Path $Root "Abrir_Videos_Educativos.bat"
+if (Test-Path $Exe) { $acceso.TargetPath = $Exe } else { $acceso.TargetPath = Join-Path $Root "Abrir_Videos_Educativos.bat"; $acceso.WindowStyle = 7 }
 $acceso.WorkingDirectory = $Root
-$acceso.WindowStyle = 7
 $acceso.Description = "Crear, revisar y publicar videos educativos"
 $acceso.Save()
 Ok "Acceso directo 'Videos Educativos' creado en el escritorio"

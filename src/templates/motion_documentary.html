@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Crónica documental</title>
+<style>
+  body { margin: 0; background: #111; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+(() => {
+  const DISPLAY = "'Sitka Banner', 'Sitka Text', Georgia, serif";
+  const LABEL = "Bahnschrift, 'Segoe UI', sans-serif";
+  const INK = '#191612', LIGHT = '#fbf6ea';
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const mix = (a, b, u) => a + (b - a) * u;
+  const glide = x => { x = clamp(x); return x * x * x * (x * (6 * x - 15) + 10); };  // cámara: arranca y frena
+  const settle = x => 1 - Math.pow(1 - clamp(x), 5);                                 // llegada con cola larga
+  const sweep = x => settle(Math.pow(clamp(x), 1.7));                                // hoja que se desliza: coge impulso y frena
+  const stage = document.getElementById('stage');
+  let ctx, W, H, tall, shots, blocks, grounds, buffer;
+
+  // Márgenes que deja libre la interfaz de Shorts, Reels y TikTok.
+  const edge = () => tall ? 72 : 110;
+  const top = () => tall ? 176 : 120;
+  const foot = () => tall ? 1318 : 900;
+
+  const board = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.ceil(w), height: Math.ceil(h)});
+  const pen = canvas => canvas.getContext('2d');
+  function random(seed) {
+    let a = Math.imul(seed + 1, 0x9E3779B9) >>> 0;
+    return () => {
+      a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .reduce((sum, v, i) => sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), 0);
+  const inkOn = hex => luminance(hex) > .22 ? INK : LIGHT;
+
+  /* Papel teñido: grano, fibras y luz lateral. Se dibuja una vez y no se mueve. */
+  function paper(color, seed) {
+    const c = board(W, H), x = pen(c), r = random(seed), tile = board(320, 320), q = pen(tile);
+    const grain = q.createImageData(320, 320);
+    for (let i = 0; i < grain.data.length; i += 4) {
+      grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = r() * 255;
+      grain.data[i + 3] = 30;
+    }
+    q.putImageData(grain, 0, 0);
+    x.fillStyle = color;
+    x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'overlay';
+    x.fillStyle = x.createPattern(tile, 'repeat');
+    x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 260; i++) {
+      const px = r() * W, py = r() * H, a = r() * 6.3, l = 8 + r() * 26;
+      x.strokeStyle = r() < .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.07)';
+      x.beginPath();
+      x.moveTo(px, py);
+      x.quadraticCurveTo(px + Math.cos(a) * l * .6, py + Math.sin(a) * l * .6 + 4, px + Math.cos(a) * l, py + Math.sin(a) * l);
+      x.stroke();
+    }
+    const light = x.createRadialGradient(W * .3, H * .22, 0, W * .3, H * .22, Math.hypot(W, H) * .8);
+    light.addColorStop(0, 'rgba(255,250,235,.15)');
+    light.addColorStop(.45, 'rgba(255,250,235,0)');
+    light.addColorStop(1, 'rgba(0,0,0,.3)');
+    x.fillStyle = light;
+    x.fillRect(0, 0, W, H);
+    return c;
+  }
+
+  function shadowOf(source, w, h, blur) {
+    const s = .25, pad = blur * 2, c = board((w + pad * 2) * s, (h + pad * 2) * s), x = pen(c);
+    x.filter = `blur(${blur * s}px) brightness(0)`;
+    if (source) x.drawImage(source, pad * s, pad * s, w * s, h * s);
+    else x.fillRect(pad * s, pad * s, w * s, h * s);
+    return {c, pad, w: w + pad * 2, h: h + pad * 2};
+  }
+  function castShadow(shade, x, y, dx, dy, alpha) {
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(shade.c, x - shade.pad + dx, y - shade.pad + dy, shade.w, shade.h);
+    ctx.globalAlpha = 1;
+  }
+  function placed(x, y, turn, zoom, draw) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    ctx.scale(zoom, zoom);
+    draw();
+    ctx.restore();
+  }
+
+  /* ---------- Tipografía ---------- */
+  const LOOSE = new Set(('el la los las un una unos unas de del al a en con por para que y e o u su sus se le lo es ' +
+    'fue son sin como no más muy').split(' '));
+  function face(font, size) {
+    ctx.font = font.replace('$', size);
+    ctx.letterSpacing = `${size * -.02}px`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  /* Reparte el texto en líneas equilibradas al mayor cuerpo que cabe, sin dejar artículos colgando. */
+  function compose(text, {font, max, min = 48, width, lines: limit = 3, height = Infinity, leading = 1}) {
+    const words = Array.isArray(text) ? text : text.split(' ').map(word => ({text: word}));
+    for (let size = max; size >= min; size -= 4) {
+      face(font, size);
+      const w = words.map(word => ctx.measureText(word.text).width);
+      const gap = ctx.measureText('n n').width - ctx.measureText('nn').width;
+      const span = (i, j) => w.slice(i, j).reduce((a, b) => a + b, 0) + gap * (j - i - 1);
+      for (let n = 1; n <= Math.min(limit, words.length) && n * size * leading <= height; n++) {
+        const best = Array.from({length: n + 1}, () => Array(words.length + 1).fill(null));
+        const ideal = span(0, words.length) / n;
+        best[0][0] = {cost: 0, cuts: []};
+        for (let line = 1; line <= n; line++) for (let j = line; j <= words.length; j++) for (let i = line - 1; i < j; i++) {
+          const before = best[line - 1][i], s = span(i, j);
+          if (!before || s > width) continue;
+          const last = words[j - 1].text, loose = j < words.length && LOOSE.has(last.toLowerCase());
+          const cost = before.cost + ((s - ideal) / width) ** 2 + (loose ? .22 : j < words.length && /[,.:;]$/.test(last) ? -.12 : 0);
+          if (!best[line][j] || cost < best[line][j].cost) best[line][j] = {cost, cuts: [...before.cuts, j]};
+        }
+        const found = best[n][words.length];
+        if (!found) continue;
+        let from = 0;
+        const lines = found.cuts.map(to => {
+          let x = 0;
+          const row = words.slice(from, to).map((word, k) => {
+            const item = {...word, x, w: w[from + k], bare: ctx.measureText(word.text.replace(/[^\p{L}\p{N}]+$/u, '')).width};
+            x += w[from + k] + gap;
+            return item;
+          });
+          from = to;
+          return {words: row, w: x - gap};
+        });
+        return {lines, size, font, step: size * leading, h: n * size * leading, w: Math.max(...lines.map(l => l.w))};
+      }
+    }
+    return null;
+  }
+
+  /* Cada palabra sube desde detrás de su línea y se queda quieta. */
+  function write(block, x, y, color, enter = () => 1) {
+    face(block.font, block.size);
+    ctx.fillStyle = color;
+    block.lines.forEach((line, i) => line.words.forEach(word => {
+      const p = enter(word, i);
+      if (p <= 0) return;
+      const base = y + i * block.step + block.size * .76;
+      ctx.save();
+      if (p < 1) {
+        ctx.beginPath();
+        ctx.rect(x - 20, base - block.size, W, block.size * 1.3);
+        ctx.clip();
+        ctx.globalAlpha *= clamp(p * 1.6);
+      }
+      ctx.fillText(word.text, x + word.x, base + (1 - p) * block.size * .62);
+      ctx.restore();
+    }));
+  }
+
+  /* Lápiz graso: un trazo irregular que se dibuja cuando la voz llega a la palabra. */
+  function pencil(x, y, w, p, color, width, seed) {
+    if (p <= 0) return;
+    const n = 14, reach = n * clamp(p), shown = ctx.globalAlpha;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [weight, alpha, stray] of [[1, .94, .45], [.45, .55, 1.1]]) {
+      const r = random(seed), at = i => [x + w * i / n + (r() - .5) * width * .5, y - Math.sin(i / n * 3.1) * w * .012 + (r() - .5) * width * stray];
+      ctx.lineWidth = width * weight;
+      ctx.globalAlpha = shown * alpha;
+      ctx.beginPath();
+      let last = at(0);
+      ctx.moveTo(...last);
+      for (let i = 1; i <= Math.ceil(reach); i++) {
+        const next = at(i), f = Math.min(1, reach - i + 1);
+        ctx.lineTo(mix(last[0], next[0], f), mix(last[1], next[1], f));
+        last = next;
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* Recorrido sobre un mapa, a velocidad constante aunque los vértices estén mal repartidos. */
+  function route(points, p) {
+    if (p <= 0) return;
+    let left = p * points.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - points[i][0], q[1] - points[i][1]), 0);
+    const path = [points[0]];
+    for (let i = 1; i < points.length && left > 0; i++) {
+      const [a, b] = [points[i - 1], points[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6, f = Math.min(1, left / d);
+      path.push([mix(a[0], b[0], f), mix(a[1], b[1], f)]);
+      left -= d;
+    }
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [color, width] of [['#412514', 11], ['#ffce68', 6]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      path.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fff4ce';
+    ctx.strokeStyle = '#412514';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(...path[path.length - 1], 11, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ---------- Piezas comunes ---------- */
+  /* Títulos de la escena, uno tras otro. El del gancho está completo desde el primer fotograma. */
+  function heading(s, u, color, max = tall ? 168 : 128, lines = 3) {
+    let used = 0;
+    s.titles.forEach((title, n) => {
+      const next = s.titles[n + 1], still = !n && s.hook, late = still ? 0 : title.at || 0, width = tall ? 930 : 640;
+      const until = Math.min(title.until ?? Infinity, next ? next.at : Infinity);
+      title.block ??= compose(title.text, {font: `700 $px ${DISPLAY}`, max, min: 76, width, lines, leading: .93})
+        || compose(title.text, {font: `700 $px ${DISPLAY}`, max: 104, width, lines: 6, leading: .96});
+      if (!title.block) return;
+      const {h, size} = title.block, full = h + (title.note ? 66 : 0), out = glide((u - until + .3) / .3);
+      if (!n) used = full;
+      if (out >= 1 || !still && u < late) return;
+      const y = (s.low ? foot() - full - 20 : top()) - out * 60;
+      ctx.save();
+      ctx.globalAlpha = 1 - out;
+      write(title.block, edge(), y, color, (_, i) => still ? 1 : settle((u - late - .1 - i * .1) / .65));
+      if (title.note) {
+        face(`500 $px ${LABEL}`, tall ? 44 : 36);
+        ctx.fillStyle = color;
+        ctx.globalAlpha = (1 - out) * settle((u - late - .4) / .6);
+        ctx.fillText(title.note, edge() + size * .02, y + h + 48);
+      }
+      ctx.restore();
+    });
+    return used;
+  }
+  function notice(s, y) {
+    if (!s.ai) return;
+    ctx.save();
+    face(`600 $px ${LABEL}`, 34);
+    ctx.fillStyle = LIGHT;
+    ctx.shadowColor = 'rgba(0,0,0,.85)';
+    ctx.shadowBlur = 14;
+    ctx.fillText('Recreación con IA', edge(), y);
+    ctx.restore();
+  }
+  /* Segundo encuadre de una escena larga: entra con la frase, a veces por corte y a veces acercándose. */
+  const second = (s, u) => !s.beat ? 0 : s.snap ? +(u >= s.beat) : glide((u - s.beat) / 1.3);
+  function scrim(above, below) {
+    const veil = (y, h, stops) => {
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
+      stops.forEach(([at, alpha]) => g.addColorStop(at, `rgba(10,9,8,${alpha})`));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, W, h);
+    };
+    if (above) veil(0, H * .42, [[0, above], [.55, above * .55], [1, 0]]);
+    if (below) veil(H * .6, H * .4, [[0, 0], [.36, below], [1, below * 1.15]]);
+  }
+
+  /* ---------- Tratamientos ---------- */
+  const treat = {
+    /* Figura recortada sobre papel; el año, detrás de la cabeza. */
+    figure(s, u, D) {
+      const f = s.figure, go = s.hook ? 1 : settle(u / .8), drift = glide(u / D), {until, at} = {...s.titles[0], ...s.titles[1]};
+      // Entre el gancho y el nombre, la cámara se acerca a la cara; el resto de retratos, a mitad de escena.
+      const lean = until ? glide((u - until + .2) / 1.1) * (1 - glide((u - at + .6) / .9)) : s.hook || !s.beat ? 0 : .5 * second(s, u);
+      ctx.drawImage(grounds[s.ground], 0, 0);
+      const head = f.whole ? heading(s, u, inkOn(s.ground), tall ? 144 : 120, 2) : heading(s, u, inkOn(s.ground));
+      if (!s.set) {
+        const from = top() + (tall ? head : 0), base = tall ? foot() - 44 : 880;
+        s.big = s.year ? compose(s.year, {font: `700 $px ${LABEL}`, max: tall ? 560 : 330, width: tall ? W - 110 : 620, lines: 1}) : null;
+        const crown = from + (s.big && tall ? s.big.size * .44 : 28), bust = f.face[2] * f.w;
+        const k = f.whole ? Math.min((tall ? 920 : 800) / f.w, (base - crown) / f.h)
+          : clamp((H + 24 - crown) / f.h, 250 / bust, Math.min(2.2, (tall ? 480 : 400) / bust));
+        const w = f.w * k, h = f.h * k, seat = W * (tall ? (f.whole ? .5 : .54) : .7);
+        s.set = {w, h, yearY: top() + (head ? head + 24 : 0),
+          x: f.whole ? seat - w / 2 : clamp(seat - w * f.face[0], Math.min(0, W - w), Math.max(0, W - w)),
+          y: f.whole ? mix(crown, Math.max(crown, base - h), .5) : Math.max(crown, H + 24 - h)};
+        s.shade = shadowOf(f.img, w, h, 46);
+      }
+      const {w, h, x, y, yearY} = s.set;
+      if (s.big) {
+        const up = s.hook ? 1 : settle((u - .05) / .7);
+        ctx.save();
+        ctx.globalAlpha = clamp(up * 1.5);
+        write(s.big, (tall ? (W - s.big.w) / 2 : edge()) - drift * 22, yearY + (1 - up) * 120, s.tint);
+        ctx.restore();
+      }
+      const cx = x + w * f.face[0], cy = y + h * f.face[1];
+      placed(cx + drift * 12, cy + (1 - go) * 130 - lean * (until ? (tall ? 90 : 20) : -14), (go - 1) * .02, mix(.965, 1, go) + .045 * drift + .17 * lean, () => {
+        castShadow(s.shade, x - cx, y - cy, 16, 30, .5);
+        ctx.drawImage(f.img, x - cx, y - cy, w, h);
+      });
+      if (!f.whole) scrim(0, .56);
+    },
+
+    /* Copia en papel: cae entera sobre la mesa y después se abre para recorrerla de cerca. Los documentos no se recortan. */
+    print(s, u, D) {
+      ctx.drawImage(grounds[s.ground], 0, 0);
+      const head = heading(s, u, inkOn(s.ground)), p = s.photo, rim = s.sheet ? 0 : 16;
+      if (!s.box) {
+        const area = tall ? {x: 56, w: W - 112, y: head ? top() + head + 72 : 184, b: foot() - 26}
+          : {x: head ? 780 : 260, w: head ? W - 870 : W - 520, y: 70, b: 830};
+        const room = area.b - area.y, k = Math.min(area.w / p.w, room / p.h, 2.6), w = p.w * k, h = p.h * k;
+        // Ventana final: todo el ancho y el alto que la resolución de la foto permita.
+        const wide = Math.min(area.w, p.w * 2.8), high = Math.min(room, p.h * 2.8, Math.max(h, wide * 1.12));
+        s.box = {w, h, cx: area.x + area.w / 2, y: area.y, room, wide, high,
+          open: tall && !s.sheet && !s.route && D > 3.2 && wide * high > w * h * 1.22};
+        s.shade = shadowOf(null, 400, 400, 40);
+      }
+      const b = s.box, land = settle(u / .75), open = b.open ? glide((u - (s.beat && s.beat < D * .5 ? s.beat : Math.min(1.7, D * .3))) / 1.2) : 0;
+      const move = glide((u - .5) / Math.max(1, D - .7)), w = mix(b.w, b.wide, open), h = mix(b.h, b.high, open);
+      const y = b.y + (b.room - h) * (head ? .36 : .5) + h / 2;
+      placed(b.cx, y + (1 - land) * 90, mix(s.turn * 3.2, s.turn, land) * (1 - .6 * open), mix(1.1, 1, land) + .02 * move, () => {
+        const fw = w + rim * 2, fh = h + rim * 2;
+        ctx.save();
+        ctx.scale(fw / 400, fh / 400);
+        castShadow(s.shade, -200, -200, mix(40, 10, land) * 400 / fw, mix(84, 24, land) * 400 / fh, .46);
+        ctx.restore();
+        if (rim) {
+          ctx.fillStyle = '#f1eee6';
+          ctx.fillRect(-fw / 2, -fh / 2, fw, fh);
+        }
+        ctx.beginPath();
+        ctx.rect(-w / 2, -h / 2, w, h);
+        ctx.clip();
+        const k = Math.max(w / p.w, h / p.h) * (1 + (b.open ? .05 : s.zoom) * move), pw = p.w * k, ph = p.h * k, way = s.turn > 0 ? 1 : -1;
+        // Una foto apaisada se recorre de lado a lado; una vertical se queda en la cara.
+        const sweep = p.w > p.h * 1.15 ? .5 + way * (.84 * glide((u - D * .3) / (D * .72)) - .42) : s.focus[0];
+        const fx = mix(s.focus[0], sweep, open), fy = s.focus[1];
+        const x0 = clamp(w / 2 - fx * pw, w / 2 - pw, -w / 2), y0 = clamp(h * .42 - h / 2 - fy * ph, h / 2 - ph, -h / 2);
+        ctx.drawImage(p.img, x0, y0, pw, ph);
+        if (s.route) route(s.route.points.map(([px, py]) => [x0 + px * pw, y0 + py * ph]),
+          glide((u - s.route.at) / Math.max(.5, Math.min(3.6, D - s.route.at - .4))));
+        (s.marks || []).forEach(({box: [px, , qx, qy], at}, i) => pencil(x0 + px * pw - 6, y0 + qy * ph + 9,
+          (qx - px) * pw + 12, glide((u - at) / .5), '#c8321f', 8, i + 3));
+      });
+    },
+
+    /* Imagen a sangre: la cámara avanza y, a mitad de escena, se acerca al detalle. */
+    full(s, u, D) {
+      const p = s.photo, k = Math.max(W / p.w, H / p.h), wide = p.w * k > W * 1.35, way = s.turn > 0 ? 1 : -1;
+      const move = s.beat ? .3 * glide(u / D) + .7 * second(s, u) : glide(u / D);
+      const z = k * (wide ? 1 + .06 * glide(u / D) + .16 * second(s, u) : 1.03 + (s.beat ? .34 : .11) * move), w = p.w * z, h = p.h * z;
+      // Una foto apaisada se recorre de lado; las demás van del conjunto al detalle.
+      const fx = wide ? clamp(s.focus[0] + way * .34 * (glide(u / D) * 2 - 1), .1, .9) : mix(.5, s.focus[0], .3 + .7 * move);
+      const fy = mix(.5, s.focus[1], .3 + .7 * move);
+      ctx.drawImage(p.img, clamp(W / 2 - fx * w, W - w, 0), clamp(H * .44 - fy * h, H - h, 0), w, h);
+      scrim(s.titles.length && !s.low ? .66 : s.ai ? .3 : 0, .56);
+      const head = heading(s, u, LIGHT);
+      notice(s, top() + (head && !s.low ? head + 44 : 26));
+    },
+
+    /* La narración como imagen: cada palabra entra cuando se pronuncia. */
+    words(s, u, D) {
+      const color = inkOn(s.ground), t = s.start + u, f = s.figure, floor = tall ? (f ? 1080 : 1400) : 960;
+      ctx.drawImage(grounds[s.ground], 0, 0);
+      if (f) {
+        // Un medallón cabe entero; de un busto se ven la cabeza y los hombros, y el resto sale por abajo.
+        const k = f.whole ? Math.min((tall ? 760 : 640) / f.w, (tall ? 780 : 760) / f.h) : Math.min((tall ? 900 : 800) / f.w, (tall ? 270 : 230) / (f.face[2] * f.w));
+        const w = f.w * k, h = f.h * k, go = settle(u / .9), y = Math.max(tall ? floor + 30 : 170, H - h + (f.whole ? 40 : 0));
+        s.shade ??= shadowOf(f.img, w, h, 40);
+        placed(W - w / 2 + (f.whole ? -40 : w * .06), y + h / 2 + (1 - go) * 220, 0, 1 + .05 * glide(u / D), () => {
+          castShadow(s.shade, -w / 2, -h / 2, 14, 26, .5);
+          ctx.drawImage(f.img, -w / 2, -h / 2, w, h);
+        });
+      }
+      const head = s.hook ? heading(s, u, color) : heading(s, u, color, tall ? 112 : 92, 1), from = top() + (head ? head + 64 : 0);
+      s.pages.forEach((page, i) => {
+        page.block ??= compose(page.words, {font: `700 $px ${DISPLAY}`, max: tall ? (s.hook ? 132 : 216) : 168, min: 72,
+          width: tall ? W - 144 : f ? 1000 : W * .74, lines: tall ? 7 : 4, height: floor - from, leading: .97});
+        const next = s.pages[i + 1], out = next ? glide((t - next.words[0].start + .28) / .3) : 0;
+        if (!page.block || t < page.words[0].start - .1 || out >= 1) return;
+        const y = mix(from, floor - page.block.h, f ? (head ? .12 : .4) : .44) - out * 90;
+        ctx.save();
+        ctx.globalAlpha = 1 - out;
+        write(page.block, edge(), y, color, word => settle((t - word.start + .06) / .5));
+        page.block.lines.forEach((line, n) => line.words.filter(word => word.key).forEach(word => pencil(
+          edge() + word.x, y + n * page.block.step + page.block.size * .9, word.bare,
+          glide((t - word.start - .25) / .45), color === LIGHT ? s.accent : s.tint, 10, n + 2)));
+        ctx.restore();
+      });
+    },
+  };
+
+  /* ---------- Subtítulos ---------- */
+  function caption(t, s) {
+    const block = s.kind !== 'words' && blocks.find(b => b.start <= t && t < b.end);
+    if (!block) return;
+    const color = s.kind === 'print' ? inkOn(s.ground) : LIGHT;
+    block.set ??= compose(block.words, {font: `600 $px ${LABEL}`, max: tall ? 78 : 60, min: 40, width: tall ? 820 : 1300, lines: 2, leading: 1.1});
+    if (!block.set) return;
+    const y = (tall ? 1432 : 960) - block.set.h / 2, shown = clamp((t - block.start) / .1);
+    ctx.save();
+    if (color === LIGHT) {
+      ctx.shadowColor = 'rgba(0,0,0,.75)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 2;
+    }
+    face(block.set.font, block.set.size);
+    block.set.lines.forEach((line, i) => line.words.forEach(word => {
+      ctx.globalAlpha = shown * mix(.5, 1, clamp((t - word.start + .05) / .12));
+      ctx.fillStyle = word.key ? (color === LIGHT ? s.accent : '#a11f24') : color;
+      ctx.fillText(word.text, (W - line.w) / 2 + word.x, y + i * block.set.step + block.set.size * .8);
+    }));
+    ctx.restore();
+  }
+
+  /* ---------- Película ---------- */
+  function paint(s, t) {
+    ctx.save();
+    treat[s.kind](s, t - s.start, s.end - s.start);
+    ctx.restore();
+  }
+
+  /* Una hoja nueva entra sobre la anterior, con su canto y su sombra. */
+  function sheet(before, s, t, p) {
+    const q = sweep(p), up = s.enter === 'rise', x = up ? 0 : (1 - q) * W, y = up ? (1 - q) * H : 0;
+    ctx.save();
+    ctx.translate(up ? 0 : -q * W * .22, up ? -q * H * .12 : 0);
+    paint(before, t);
+    ctx.restore();
+    ctx.fillStyle = `rgba(0,0,0,${.4 * q})`;
+    ctx.fillRect(0, 0, W, H);
+    const shade = up ? ctx.createLinearGradient(0, y - 90, 0, y) : ctx.createLinearGradient(x - 90, 0, x, 0);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,.5)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(up ? 0 : x - 90, up ? y - 90 : 0, up ? W : 90, up ? 90 : H);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.clip();
+    paint(s, t);
+    ctx.fillStyle = 'rgba(255,250,240,.5)';
+    ctx.fillRect(0, 0, up ? W : 3, up ? 3 : H);
+    ctx.restore();
+  }
+
+  window.renderAt = t => {
+    let i = shots.length - 1;
+    while (i && t < shots[i].start - shots[i].lead) i--;
+    const s = shots[i], p = s.span ? (t - s.start + s.lead) / s.span : 1;
+    if (p >= 1) paint(s, t);
+    else if (s.enter === 'fade') {
+      paint(shots[i - 1], t);
+      const main = ctx;
+      ctx = pen(buffer);
+      paint(s, t);
+      ctx = main;
+      ctx.globalAlpha = glide(p);
+      ctx.drawImage(buffer, 0, 0);
+      ctx.globalAlpha = 1;
+    } else sheet(shots[i - 1], s, t, p);
+    caption(t, p < .5 ? shots[i - 1] : s);
+  };
+
+  window.load = async data => {
+    ({width: W, height: H, shots, captions: blocks} = data);
+    tall = H > W;
+    stage.width = W;
+    stage.height = H;
+    ctx = stage.getContext('2d', {alpha: false});
+    buffer = board(W, H);
+    grounds = {};
+    await Promise.all([`700 100px ${DISPLAY}`, `600 60px ${LABEL}`].map(font => document.fonts.load(font, 'Áñ19')));
+    const pictures = new Map(shots.flatMap(s => [s.photo, s.figure]).filter(Boolean).map(p => [p.src, null]));
+    await Promise.all([...pictures.keys()].map(async src => pictures.set(src, await createImageBitmap(await (await fetch(src)).blob()))));
+    shots.forEach((s, i) => {
+      for (const p of [s.photo, s.figure]) if (p) p.img = pictures.get(p.src);
+      if (s.ground) grounds[s.ground] ??= paper(s.ground, i + 1);
+    });
+    window.renderAt(0);
+  };
+
+  /* Codifica en el propio navegador y entrega el H.264 por tandas, sin capturas de pantalla. */
+  window.encode = async ({frames, fps, bitrate, hardware}) => {
+    let failure, ready = [];
+    const encoder = new VideoEncoder({
+      error: e => { failure = e; },
+      output: chunk => {
+        const bytes = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(bytes);
+        ready.push(bytes);
+      },
+    });
+    const deliver = async n => {
+      const blob = new Blob(ready);
+      ready = [];
+      const url = await new Promise(done => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.readAsDataURL(blob);
+      });
+      await window.receive(url.slice(url.indexOf(',') + 1), n);
+    };
+    const config = {codec: 'avc1.640033', width: W, height: H, framerate: fps, bitrate, avc: {format: 'annexb'}, hardwareAcceleration: hardware};
+    if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error(`H.264 no disponible (${hardware})`);
+    encoder.configure(config);
+    for (let n = 0; n < frames; n++) {
+      window.renderAt(n / fps);
+      const frame = new VideoFrame(stage, {timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps)});
+      encoder.encode(frame, {keyFrame: n % (fps * 2) === 0});
+      frame.close();
+      for (const since = performance.now(); encoder.encodeQueueSize > 3 && !failure;) {
+        if (performance.now() - since > 30000) throw new Error('el codificador dejó de responder');
+        await new Promise(done => setTimeout(done, 2));
+      }
+      if (failure) throw failure;
+      if (n % fps === fps - 1) await deliver(n + 1);
+    }
+    await Promise.race([encoder.flush(), new Promise((_, stop) => setTimeout(() => stop(new Error('el codificador no terminó')), 60000))]);
+    if (failure) throw failure;
+    await deliver(frames);
+    encoder.close();
+  };
+})();
+</script>
+</body>
+</html>

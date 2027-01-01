@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Montaje</title>
+<style>
+  @font-face { font-family: Archivo; src: url(/fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  @font-face { font-family: "Instrument Serif"; src: url(/fonts/instrument-serif-italic.woff2) format("woff2"); font-style: italic; }
+</style>
+<script type="module">
+  import {Film} from '/engine.js';
+  const post = async (path, body) => {
+    const r = await fetch(path, {method: 'POST', body});
+    if (!r.ok) throw new Error((await r.json()).error);
+  };
+  addEventListener('error', e => post('/fail', e.message));
+  addEventListener('unhandledrejection', e => post('/fail', String(e.reason?.message || e.reason)));
+  const order = await (await fetch('/order')).json();
+  const film = await new Film(order.score, {scale: order.scale}).open(order.from);
+  if (order.frames.length) {
+    for (const t of order.frames) {
+      await film.prepare(t);
+      await film.settle(t);
+      film.draw(t);
+      await post('/frame?t=' + String(t).padStart(6, '0'), await film.canvas.convertToBlob({type: 'image/jpeg', quality: .9}));
+    }
+  } else {
+    let shown = -1;
+    await film.export({fps: order.fps, bitrate: order.bitrate, from: order.from, to: order.to, send: blob => post('/chunk', blob),
+      progress: p => { const n = Math.floor(p * 50); if (n !== shown) { shown = n; post('/progress?p=' + p); } }});
+  }
+  await post('/done');
+</script>
+</html>

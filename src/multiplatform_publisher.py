@@ -12,6 +12,7 @@ Enfoque Híbrido:
 - Siempre genera el paquete local con video, copys específicos y hashtags formateados
   para permitir publicación manual inmediata o desde programadores externos.
 """
+from datetime import datetime
 import json
 from pathlib import Path
 import shutil
@@ -21,7 +22,8 @@ import requests
 
 from src.config import settings
 from src.logger import logger
-from src.social_copywriter import SocialBundle
+from src.social_copywriter import SocialBundle, youtube_description
+from src import youtube_uploader as youtube
 from src.youtube_uploader import upload_video_to_youtube
 
 
@@ -119,23 +121,19 @@ class MultiPlatformPublisher:
         logger.success("Paquete social listo para publicación generado en: {}", target_dir)
         return target_dir
 
-    def publish_youtube(self, video_path: Path, bundle: SocialBundle, privacy: Optional[str] = None) -> Dict[str, str]:
-        """Publica el video en YouTube Shorts con metadatos específicos."""
-        logger.info("Iniciando publicación en YouTube Shorts...")
+    def publish_youtube(self, video_path: Path, bundle: SocialBundle, privacy: Optional[str] = None,
+                        publish_at: Optional[datetime] = None, ai_generated: bool = False) -> Dict[str, str]:
+        """Sube el video al canal conectado, ahora o con fecha."""
+        yt = bundle.youtube_shorts
         try:
-            yt = bundle.youtube_shorts
-            url = upload_video_to_youtube(
-                video_path=video_path,
-                title=yt.title,
-                description=yt.description,
-                tags=yt.tags,
-                privacy_status=privacy or settings.YOUTUBE_PRIVACY_STATUS,
-            )
-            logger.success("Publicado exitosamente en YouTube Shorts: {}", url)
-            return {"platform": "youtube", "status": "published", "url": url}
+            video_id = upload_video_to_youtube(
+                video_path=video_path, title=yt.title, description=youtube_description(yt), tags=yt.tags,
+                privacy_status=privacy or settings.YOUTUBE_PRIVACY_STATUS, publish_at=publish_at, ai_generated=ai_generated)
         except Exception as e:
-            logger.error("Error al publicar en YouTube Shorts: {}", e)
-            return {"platform": "youtube", "status": "error", "error": str(e)}
+            logger.error("Error al publicar en YouTube: {}", e)
+            return {"status": "error", "message": youtube.explain(e)}
+        when = {"status": "scheduled", "due_at": publish_at.isoformat()} if publish_at else {"status": "success"}
+        return {**when, "video_id": video_id, "link": youtube.WATCH_URL.format(video_id), "message": None}
 
     def publish_instagram(self, video_path: Path, bundle: SocialBundle) -> Dict[str, str]:
         """
@@ -186,7 +184,7 @@ class MultiPlatformPublisher:
                 return {"platform": "instagram", "status": "auth_warning", "message": err_msg}
         except Exception as e:
             logger.warning("Error comunicando con Meta Graph API: {}", e)
-            return {"platform": "instagram", "status": "error", "error": str(e)}
+            return {"platform": "instagram", "status": "error", "message": str(e), "error": str(e)}
 
     def publish_tiktok(self, video_path: Path, bundle: SocialBundle) -> Dict[str, str]:
         """
@@ -227,7 +225,7 @@ class MultiPlatformPublisher:
                 return {"platform": "tiktok", "status": "auth_warning", "message": resp.text[:120]}
         except Exception as e:
             logger.warning("Error comunicando con TikTok API: {}", e)
-            return {"platform": "tiktok", "status": "error", "error": str(e)}
+            return {"platform": "tiktok", "status": "error", "message": str(e), "error": str(e)}
 
     def trigger_webhook(self, video_path: Path, bundle: SocialBundle, package_dir: Path) -> Optional[Dict[str, str]]:
         """Envía los metadatos completos y el video a un webhook externo (Metricool, Buffer, Make, n8n)."""
@@ -263,6 +261,8 @@ class MultiPlatformPublisher:
         create_package: bool = True,
         privacy: Optional[str] = None,
         ai_generated: bool = False,
+        publish_at: Optional[datetime] = None,
+        trial: bool = False,
     ) -> Dict[str, any]:
         """
         Orquesta la publicación simultánea en todas las plataformas solicitadas.
@@ -288,8 +288,11 @@ class MultiPlatformPublisher:
             package_dir = self.create_social_package(video_path, bundle)
             results["package_directory"] = str(package_dir)
 
-        # 2. Publicación unificada vía Buffer si el token está configurado
+        # 2. YouTube, directamente si la cuenta está conectada; las demás redes, vía Buffer
         buffer_token = getattr(settings, "BUFFER_ACCESS_TOKEN", "")
+        if "youtube" in chosen and youtube.is_connected():
+            results["youtube"] = self.publish_youtube(video_path, bundle, privacy=privacy, publish_at=publish_at, ai_generated=ai_generated)
+            chosen = [p for p in chosen if p != "youtube"]
         if buffer_token and chosen:
             logger.info("Buffer API detectado: Ejecutando publicación unificada en redes vinculadas...")
             try:
@@ -301,6 +304,8 @@ class MultiPlatformPublisher:
                     platforms=chosen,
                     privacy=privacy,
                     ai_generated=ai_generated,
+                    publish_at=publish_at,
+                    trial=trial,
                 )
                 results["buffer"] = buf_res
                 for plat, status_data in buf_res.get("platforms", {}).items():
@@ -308,16 +313,19 @@ class MultiPlatformPublisher:
             except Exception as e:
                 logger.error("Error durante publicación con Buffer: {}", e)
                 results["buffer"] = {"status": "error", "message": str(e)}
+                for plat in chosen:
+                    results.setdefault(plat, {"status": "error", "message": str(e)})
 
-        # 3. Publicación directa fallback si no se gestionó por Buffer
-        if "youtube" in chosen and "youtube" not in results:
-            results["youtube"] = self.publish_youtube(video_path, bundle, privacy=privacy)
+        # 3. Publicación directa solo si Buffer no está configurado (no pisar fallos reales de Buffer)
+        if not buffer_token:
+            if "youtube" in chosen and "youtube" not in results:
+                results["youtube"] = self.publish_youtube(video_path, bundle, privacy=privacy, publish_at=publish_at, ai_generated=ai_generated)
 
-        if "instagram" in chosen and "instagram" not in results:
-            results["instagram"] = self.publish_instagram(video_path, bundle)
+            if "instagram" in chosen and "instagram" not in results:
+                results["instagram"] = self.publish_instagram(video_path, bundle)
 
-        if "tiktok" in chosen and "tiktok" not in results:
-            results["tiktok"] = self.publish_tiktok(video_path, bundle)
+            if "tiktok" in chosen and "tiktok" not in results:
+                results["tiktok"] = self.publish_tiktok(video_path, bundle)
 
         # 5. Webhook externo si está configurado
         if package_dir:
@@ -329,7 +337,8 @@ class MultiPlatformPublisher:
         logger.success("RESUMEN DE DISTRIBUCIÓN MULTI-PLATAFORMA:")
         for k, v in results.items():
             if isinstance(v, dict):
-                logger.info("  - {}: Status = {} ({})", k.upper(), v.get("status", "ok"), v.get("url") or v.get("message", "ok"))
+                detail = v.get("link") or v.get("due_at") or v.get("message") or v.get("error") or "ok"
+                logger.info("  - {}: Status = {} ({})", k.upper(), v.get("status", "ok"), detail)
             elif k == "package_directory":
                 logger.info("  - PAQUETE LOCAL: {}", v)
         logger.info("=" * 70)
@@ -344,6 +353,8 @@ def publish_video_multiplatform(
     create_package: bool = True,
     privacy: Optional[str] = None,
     ai_generated: bool = False,
+    publish_at: Optional[datetime] = None,
+    trial: bool = False,
 ) -> Dict[str, any]:
     """Función de conveniencia para invocar el publicador multi-plataforma."""
     publisher = MultiPlatformPublisher()
@@ -353,4 +364,7 @@ def publish_video_multiplatform(
         platforms=platforms,
         create_package=create_package,
         privacy=privacy,
+        ai_generated=ai_generated,
+        publish_at=publish_at,
+        trial=trial,
     )

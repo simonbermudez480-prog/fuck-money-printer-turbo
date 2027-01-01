@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Videos Educativos</title>
+  <link rel="icon" href="/icono.png">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="bar">
+    <a class="brand" href="#/" translate="no" aria-label="Videos Educativos"><img src="/icono.png" alt="" width="24" height="24"><span>Videos Educativos</span></a>
+    <nav aria-label="Secciones">
+      <a href="#/">Crear</a>
+      <a href="#/hoy">Hoy</a>
+      <a href="#/biblioteca">Biblioteca</a>
+      <a href="#/resultados">Resultados</a>
+      <a href="#/comentarios">Comentarios</a>
+      <a href="#/ajustes">Ajustes</a>
+    </nav>
+    <div class="working" id="working"></div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="notice" id="notice" role="status" aria-live="polite" data-off></div>
+  <dialog id="closing" aria-labelledby="closing-title">
+    <form method="dialog">
+      <h2 id="closing-title">Hay un video en marcha</h2>
+      <p class="soft">Si cierras ahora se detiene. Si su guion ya está escrito, podrás seguir desde ahí; los que esperan en la cola se guardan.</p>
+      <div class="row">
+        <button class="button quiet" value="stop">Detener y cerrar</button>
+        <button class="button main" value="stay">Seguir trabajando</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

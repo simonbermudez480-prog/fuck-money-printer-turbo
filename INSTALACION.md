@@ -20,16 +20,16 @@ Guía para instalar el programa en una PC con Windows 10 u 11, sin usar comandos
    - comprueba el archivo de claves y que el programa arranca;
    - crea el acceso directo **"Videos Educativos"** en el escritorio.
 5. Cuando diga **"Instalación completada"**, pulsa una tecla para cerrar.
-6. Abre **"Videos Educativos"** desde el escritorio. En la pestaña **"4. Cola y estado"** todo debe aparecer en verde.
+6. Abre **"Videos Educativos"** desde el escritorio. En **Ajustes** todo debe aparecer en verde.
 
 > Si un paso falla, el instalador lo dice en rojo. Normalmente basta con revisar internet y volver a ejecutar `instalar.bat`: retoma donde quedó.
 
 ## Uso
 
-1. **Crear video:** escribe el tema y pulsa *Crear video* (15–20 minutos).
-2. **Revisar y publicar:** mira la hoja de contacto y el video; si te gusta, pulsa *Publicar en YouTube, Instagram y TikTok*.
-3. **Historial:** enlaces de lo publicado (doble clic para abrir).
-4. **Cola y estado:** espacio en disco, saldo de imágenes y estado de las claves.
+1. **Crear:** escribe el tema y pulsa *Crear video*.
+2. Cuando termine, mira la vista previa completa. Pulsa una escena para cambiar su imagen y, si has cambiado algo, *Crear MP4*.
+3. **Publicar:** elige las redes y pulsa el botón. No se publica nada antes de eso.
+4. **Biblioteca:** tus videos y sus enlaces. **Ajustes:** claves, espacio en disco y cola.
 
 Si la carpeta del programa está dentro de OneDrive, ejecuta una vez `python mover_carpeta_trabajo.py`: guarda los videos y trabajos en `%USERPROFILE%\VideosEducativos_trabajo` para no llenar OneDrive.
 
@@ -43,12 +43,12 @@ Si la carpeta del programa está dentro de OneDrive, ejecuta una vez `python mov
 
 El programa sube cada video a un repositorio público de GitHub (`video-assets`) para que Buffer pueda leerlo. Para eso usa un token que **solo** puede escribir en ese repositorio.
 
-1. Entra en https://github.com con tu cuenta (`simonbermudez480-prog`).
+1. Entra en https://github.com con tu cuenta.
 2. Arriba a la derecha: tu foto → **Settings** → abajo a la izquierda **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
 3. Completa:
    - **Token name:** `Videos Educativos - subida de videos`
    - **Expiration:** 1 año (o la que prefieras; cuando caduque hay que crear otro).
-   - **Resource owner:** `simonbermudez480-prog`
+   - **Resource owner:** tu cuenta
    - **Repository access:** *Only select repositories* → elige **`video-assets`**.
    - **Permissions → Repository permissions → Contents:** *Read and write*. No actives nada más.
 4. Pulsa **Generate token** y **copia** el token (empieza por `github_pat_`). Solo se muestra una vez.
@@ -60,4 +60,4 @@ El programa sube cada video a un repositorio público de GitHub (`video-assets`)
 
 ## Volver a generar el paquete (en la PC principal)
 
-Doble clic en `empaquetar.bat`: pide una contraseña y crea `dist\VideosEducativos_Instalador.exe` con el código actual y el `.env`.
+Si has cambiado el programa, ejecuta antes `estudio\compilar.ps1`. Después, doble clic en `empaquetar.bat`: pide una contraseña y crea `dist\VideosEducativos_Instalador.exe` con el código actual y el `.env`.

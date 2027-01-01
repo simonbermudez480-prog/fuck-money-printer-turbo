@@ -1,0 +1,1180 @@
+{
+ "films": [
+  {
+   "id": "carreteras_1929_2",
+   "title": "Highways of Venezuela",
+   "year": 1929,
+   "country": "Venezuela",
+   "credit": "National Archives (EE. UU.)",
+   "license": "dominio público",
+   "url": "https://catalog.archives.gov/medialz/mopix/033/GENERAL/33-376-r2.mp4",
+   "page": "https://catalog.archives.gov/id/7331",
+   "shots": [
+    {
+     "n": 1,
+     "a": 11.25,
+     "b": 20.55,
+     "shows": "Obreros con una hormigonera pavimentan una carretera",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 6,
+     "a": 58.75,
+     "b": 63.65,
+     "shows": "Un automóvil por una carretera recta entre árboles",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 8,
+     "a": 70.25,
+     "b": 75.55,
+     "shows": "Una carretera recta y vacía entre árboles, a pleno sol",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 12,
+     "a": 109.5,
+     "b": 118.1,
+     "shows": "Un carro de caballos por una carretera con árboles, camino de los Andes",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 15,
+     "a": 146.75,
+     "b": 157.05,
+     "shows": "Automóviles a la entrada de un pueblo de casas dispersas, en la carretera de Caracas a San Cristóbal",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 18,
+     "a": 177.2,
+     "b": 186.4,
+     "shows": "Campesinos caminan por una carretera de tierra a la sombra de los árboles",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 19,
+     "a": 187.0,
+     "b": 194.2,
+     "shows": "Una carretera de tierra en campo abierto, camino de los Llanos",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 21,
+     "a": 204.75,
+     "b": 210.15,
+     "shows": "Una manada de reses levanta polvo en la sabana",
+     "place": "Los Llanos",
+     "people": ""
+    },
+    {
+     "n": 22,
+     "a": 210.75,
+     "b": 215.65,
+     "shows": "Un jinete arrea ganado en la llanura",
+     "place": "Los Llanos",
+     "people": ""
+    },
+    {
+     "n": 26,
+     "a": 243.25,
+     "b": 252.85,
+     "shows": "Reses y jinetes cruzan el agua junto a una orilla",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 34,
+     "a": 326.0,
+     "b": 329.7,
+     "shows": "Una carretera bajo un túnel de samanes",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 35,
+     "a": 330.25,
+     "b": 340.15,
+     "shows": "Un carro de bueyes avanza por una carretera",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 38,
+     "a": 370.25,
+     "b": 380.25,
+     "shows": "Los visitantes conocen al general Juan Vicente Gómez entre un grupo de gente",
+     "place": "Maracay",
+     "people": ""
+    },
+    {
+     "n": 40,
+     "a": 392.2,
+     "b": 398.6,
+     "shows": "Un grupo de hombres de traje y una mujer con sombrero esperan de pie en Maracay",
+     "place": "Maracay",
+     "people": ""
+    },
+    {
+     "n": 42,
+     "a": 419.25,
+     "b": 426.65,
+     "shows": "Un automóvil llega a un cuartel entre dos barracones",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 44,
+     "a": 431.5,
+     "b": 438.7,
+     "shows": "Soldados en fila con fusiles delante de los barracones de un cuartel",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 46,
+     "a": 450.3,
+     "b": 461.1,
+     "shows": "Soldados con fusil en formación junto a un cobertizo",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 50,
+     "a": 492.75,
+     "b": 503.15,
+     "shows": "Decenas de obreros trabajan a mano en una carretera",
+     "place": "Carretera de Valencia a Puerto Cabello",
+     "people": ""
+    },
+    {
+     "n": 52,
+     "a": 514.13,
+     "b": 524.53,
+     "shows": "Obreros con picos y palas entre las rocas de una obra",
+     "place": "Carretera de Valencia a Puerto Cabello",
+     "people": ""
+    },
+    {
+     "n": 55,
+     "a": 546.2,
+     "b": 552.15,
+     "shows": "Un grupo de niños al borde de una carretera entre palmas",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 56,
+     "a": 556.5,
+     "b": 562.6,
+     "shows": "Mujeres lavan ropa junto a un camino",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 59,
+     "a": 578.0,
+     "b": 581.4,
+     "shows": "Un automóvil por la carretera recién pavimentada de Valencia a Puerto Cabello",
+     "place": "Carretera de Valencia a Puerto Cabello",
+     "people": ""
+    },
+    {
+     "n": 63,
+     "a": 599.25,
+     "b": 602.85,
+     "shows": "Un autobús antiguo por una calle estrecha de Puerto Cabello",
+     "place": "Puerto Cabello",
+     "people": ""
+    }
+   ]
+  },
+  {
+   "id": "carreteras_1929_1",
+   "title": "Highways of Venezuela",
+   "year": 1929,
+   "country": "Venezuela",
+   "credit": "National Archives (EE. UU.)",
+   "license": "dominio público",
+   "url": "https://catalog.archives.gov/medialz/mopix/033/GENERAL/33-376-r1.mp4",
+   "page": "https://catalog.archives.gov/id/7331",
+   "shots": [
+    {
+     "n": 3,
+     "a": 35.75,
+     "b": 39.25,
+     "shows": "Un vapor atracado en el muelle del puerto de La Guaira",
+     "place": "La Guaira",
+     "people": ""
+    },
+    {
+     "n": 4,
+     "a": 44.5,
+     "b": 52.1,
+     "shows": "El puerto y las casas de La Guaira al pie de la montaña, vistos desde el mar",
+     "place": "La Guaira",
+     "people": ""
+    },
+    {
+     "n": 5,
+     "a": 58.5,
+     "b": 62.7,
+     "shows": "Un velero de varios mástiles frente a La Guaira",
+     "place": "La Guaira",
+     "people": ""
+    },
+    {
+     "n": 6,
+     "a": 63.25,
+     "b": 66.15,
+     "shows": "Los almacenes del puerto de La Guaira y la montaña detrás",
+     "place": "La Guaira",
+     "people": ""
+    },
+    {
+     "n": 8,
+     "a": 75.75,
+     "b": 88.95,
+     "shows": "Un automóvil por las curvas de la carretera de montaña entre La Guaira y Caracas",
+     "place": "Carretera de La Guaira a Caracas",
+     "people": ""
+    },
+    {
+     "n": 10,
+     "a": 106.9,
+     "b": 109.5,
+     "shows": "La carretera de La Guaira a Caracas cortada en la ladera de la montaña",
+     "place": "Carretera de La Guaira a Caracas",
+     "people": ""
+    },
+    {
+     "n": 12,
+     "a": 128.7,
+     "b": 141.2,
+     "shows": "Montañas de la costa entre La Guaira y Caracas, vistas desde lo alto",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 16,
+     "a": 176.85,
+     "b": 183.85,
+     "shows": "Una curva de la carretera de La Guaira a Caracas, vacía",
+     "place": "Carretera de La Guaira a Caracas",
+     "people": ""
+    },
+    {
+     "n": 17,
+     "a": 187.53,
+     "b": 193.53,
+     "shows": "Un camión cargado pasa por la carretera de La Guaira a Caracas",
+     "place": "Carretera de La Guaira a Caracas",
+     "people": ""
+    },
+    {
+     "n": 19,
+     "a": 208.88,
+     "b": 217.08,
+     "shows": "Vista de Caracas desde lo alto, con sus casas bajas y los cerros",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 20,
+     "a": 219.55,
+     "b": 230.25,
+     "shows": "Los tejados de Caracas al pie del Ávila",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 22,
+     "a": 241.5,
+     "b": 249.5,
+     "shows": "Visitantes y un automóvil de época junto a la escalinata del Palacio de Miraflores",
+     "place": "Palacio de Miraflores, Caracas",
+     "people": ""
+    },
+    {
+     "n": 23,
+     "a": 254.75,
+     "b": 266.95,
+     "shows": "Recepción del presidente Juan Bautista Pérez en el patio con fuente de Miraflores",
+     "place": "Palacio de Miraflores, Caracas",
+     "people": ""
+    },
+    {
+     "n": 24,
+     "a": 266.97,
+     "b": 273.27,
+     "shows": "Autoridades de traje oscuro y militares en el patio del Palacio de Miraflores",
+     "place": "Palacio de Miraflores, Caracas",
+     "people": ""
+    },
+    {
+     "n": 25,
+     "a": 284.78,
+     "b": 289.08,
+     "shows": "Tres hombres de traje oscuro posan junto a la fuente de Miraflores",
+     "place": "Palacio de Miraflores, Caracas",
+     "people": ""
+    },
+    {
+     "n": 28,
+     "a": 308.75,
+     "b": 314.75,
+     "shows": "La fachada y la torre del Panteón Nacional",
+     "place": "Panteón Nacional, Caracas",
+     "people": ""
+    },
+    {
+     "n": 30,
+     "a": 329.5,
+     "b": 336.4,
+     "shows": "Monumento con esculturas dentro del Panteón Nacional, donde está la tumba de Bolívar",
+     "place": "Panteón Nacional, Caracas",
+     "people": ""
+    },
+    {
+     "n": 33,
+     "a": 347.25,
+     "b": 352.8,
+     "shows": "Estatua de George Washington en un parque de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 36,
+     "a": 370.25,
+     "b": 376.4,
+     "shows": "Un automóvil por una avenida con árboles de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 38,
+     "a": 393.8,
+     "b": 399.6,
+     "shows": "Un automóvil cruza un puente de Caracas con los cerros al fondo",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 39,
+     "a": 405.8,
+     "b": 410.5,
+     "shows": "Una calle de las afueras de Caracas con postes de luz",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 40,
+     "a": 416.72,
+     "b": 427.12,
+     "shows": "Un tranvía eléctrico pasa por una calle de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 41,
+     "a": 427.75,
+     "b": 432.45,
+     "shows": "Un carro tirado por caballos en una calle de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 43,
+     "a": 440.25,
+     "b": 449.75,
+     "shows": "Un tranvía y un automóvil pasan por una calle del centro de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 44,
+     "a": 449.7,
+     "b": 459.2,
+     "shows": "Automóviles y peatones en una calle del centro de Caracas, cerca de la plaza Bolívar",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 46,
+     "a": 466.25,
+     "b": 477.75,
+     "shows": "Burros cargados y vendedores en la plaza del mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 47,
+     "a": 477.72,
+     "b": 483.62,
+     "shows": "Una recua de burros cargados en el mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 48,
+     "a": 489.18,
+     "b": 500.68,
+     "shows": "Puestos de flores en el mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 49,
+     "a": 501.25,
+     "b": 512.45,
+     "shows": "Jaulas de pájaros a la venta en el mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 50,
+     "a": 513.0,
+     "b": 523.7,
+     "shows": "Burros con sacos entre la gente del mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 51,
+     "a": 523.72,
+     "b": 530.72,
+     "shows": "Hombres con sombrero cruzan la plaza del mercado de Caracas",
+     "place": "Mercado de Caracas",
+     "people": ""
+    },
+    {
+     "n": 53,
+     "a": 546.3,
+     "b": 552.4,
+     "shows": "Una calle de casas bajas de Caracas con una torre al fondo",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 54,
+     "a": 560.5,
+     "b": 566.9,
+     "shows": "Dos mujeres con mantilla en la ventana de una casa de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 57,
+     "a": 583.25,
+     "b": 591.6,
+     "shows": "Un automóvil rodea un monumento en una plaza de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 58,
+     "a": 598.0,
+     "b": 606.4,
+     "shows": "Un automóvil toma la curva de una calle con raíles de tranvía, en Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 60,
+     "a": 616.25,
+     "b": 623.15,
+     "shows": "Obreros abren una carretera a pico en la ladera de una montaña",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 61,
+     "a": 623.75,
+     "b": 628.45,
+     "shows": "Obreros pican la roca para abrir una carretera",
+     "place": "",
+     "people": ""
+    }
+   ]
+  },
+  {
+   "id": "maracaibo_1956",
+   "title": "Assignment: Venezuela",
+   "year": 1956,
+   "country": "Venezuela",
+   "credit": "Sound Masters, Archivos Prelinger",
+   "license": "dominio público",
+   "url": "https://archive.org/download/Assignme1956/Assignme1956.mp4",
+   "page": "https://archive.org/details/Assignme1956",
+   "shots": [
+    {
+     "n": 2,
+     "a": 27.5,
+     "b": 34.2,
+     "shows": "Un avión de la Línea Aeropostal Venezolana en la pista del aeropuerto de Maracaibo",
+     "place": "Aeropuerto de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 4,
+     "a": 42.75,
+     "b": 49.95,
+     "shows": "La fachada del aeropuerto de Maracaibo y la escalerilla de un avión de la Aeropostal",
+     "place": "Aeropuerto de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 10,
+     "a": 109.7,
+     "b": 117.1,
+     "shows": "La matrícula venezolana de 1956 de un automóvil americano",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 12,
+     "a": 131.25,
+     "b": 144.95,
+     "shows": "Un descapotable pasa ante una casa de estilo colonial en Maracaibo",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 13,
+     "a": 145.5,
+     "b": 156.3,
+     "shows": "Edificios de apartamentos nuevos y automóviles en una avenida de Maracaibo",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 16,
+     "a": 179.1,
+     "b": 190.5,
+     "shows": "Un automóvil por el centro de Maracaibo, junto a un edificio con arcadas y una plaza",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 17,
+     "a": 191.65,
+     "b": 201.85,
+     "shows": "Un automóvil y peatones en una calle del centro antiguo de Maracaibo",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 18,
+     "a": 201.8,
+     "b": 213.2,
+     "shows": "El hotel Del Lago, recién construido, con automóviles delante",
+     "place": "Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 31,
+     "a": 313.75,
+     "b": 323.05,
+     "shows": "Un transbordador cruza el lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 33,
+     "a": 335.0,
+     "b": 343.2,
+     "shows": "Una carretera entre cocoteros en la costa del lago de Maracaibo",
+     "place": "Zulia",
+     "people": ""
+    },
+    {
+     "n": 34,
+     "a": 350.0,
+     "b": 353.65,
+     "shows": "Una torre petrolera en el lago, vista entre palmeras",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 35,
+     "a": 354.25,
+     "b": 364.75,
+     "shows": "El campo petrolero de Lagunillas, con almacenes y tuberías",
+     "place": "Lagunillas, Zulia",
+     "people": ""
+    },
+    {
+     "n": 37,
+     "a": 375.18,
+     "b": 385.68,
+     "shows": "Filas de automóviles en el patio de un campo petrolero de Lagunillas",
+     "place": "Lagunillas, Zulia",
+     "people": ""
+    },
+    {
+     "n": 46,
+     "a": 452.25,
+     "b": 466.65,
+     "shows": "Lanchas de los petroleros atracadas en un muelle del lago",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 48,
+     "a": 483.42,
+     "b": 491.42,
+     "shows": "Una lancha navega entre torres petroleras en el lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 50,
+     "a": 499.0,
+     "b": 508.9,
+     "shows": "Torres petroleras hasta el horizonte en el lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 51,
+     "a": 509.5,
+     "b": 518.9,
+     "shows": "Una lancha pasa junto a una torre petrolera en el lago",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 53,
+     "a": 524.5,
+     "b": 529.4,
+     "shows": "Dos petroleros con casco en una plataforma sobre el lago",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 57,
+     "a": 560.48,
+     "b": 567.68,
+     "shows": "Una planta de gas sobre pilotes en medio del lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 58,
+     "a": 568.25,
+     "b": 575.65,
+     "shows": "Una gabarra con su torre de perforación en el lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 61,
+     "a": 592.25,
+     "b": 599.35,
+     "shows": "Obreros mueven tuberías de perforación en la cubierta de una gabarra",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 62,
+     "a": 605.9,
+     "b": 610.2,
+     "shows": "Obreros petroleros enroscan un tubo de perforación, manchados de lodo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 63,
+     "a": 611.35,
+     "b": 620.95,
+     "shows": "Una cuadrilla de obreros trabaja en el piso de una torre de perforación",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 64,
+     "a": 621.5,
+     "b": 626.4,
+     "shows": "Una torre de perforación vista desde abajo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 66,
+     "a": 631.75,
+     "b": 634.95,
+     "shows": "Un obrero maneja los mandos de una torre de perforación",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 68,
+     "a": 648.0,
+     "b": 655.1,
+     "shows": "La bandera de Venezuela en una lancha de petroleros, con torres al fondo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 70,
+     "a": 663.75,
+     "b": 674.15,
+     "shows": "Casas de un campo petrolero con las torres detrás",
+     "place": "Lagunillas, Zulia",
+     "people": ""
+    },
+    {
+     "n": 95,
+     "a": 891.75,
+     "b": 902.85,
+     "shows": "Una escuela de un campo petrolero con las torres detrás",
+     "place": "Lagunillas, Zulia",
+     "people": ""
+    },
+    {
+     "n": 96,
+     "a": 906.7,
+     "b": 913.85,
+     "shows": "Las torres y chimeneas de la refinería de Amuay",
+     "place": "Refinería de Amuay, Falcón",
+     "people": ""
+    },
+    {
+     "n": 97,
+     "a": 914.5,
+     "b": 926.9,
+     "shows": "Un automóvil por una calle de casas nuevas junto a la refinería de Amuay",
+     "place": "Amuay, Falcón",
+     "people": ""
+    },
+    {
+     "n": 101,
+     "a": 966.5,
+     "b": 973.4,
+     "shows": "El aeropuerto de Maiquetía junto al mar Caribe",
+     "place": "Aeropuerto de Maiquetía",
+     "people": ""
+    },
+    {
+     "n": 103,
+     "a": 991.6,
+     "b": 997.45,
+     "shows": "Automóviles salen de un túnel de la autopista Caracas-La Guaira",
+     "place": "Autopista Caracas-La Guaira",
+     "people": ""
+    },
+    {
+     "n": 104,
+     "a": 998.0,
+     "b": 1005.6,
+     "shows": "Un automóvil sale de un túnel y sube entre montañas por la autopista Caracas-La Guaira",
+     "place": "Autopista Caracas-La Guaira",
+     "people": ""
+    },
+    {
+     "n": 105,
+     "a": 1014.5,
+     "b": 1030.7,
+     "shows": "Una autopista en curva a la entrada de Caracas, entre edificios",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 106,
+     "a": 1031.25,
+     "b": 1038.95,
+     "shows": "Las torres gemelas del Centro Simón Bolívar, en El Silencio, símbolo de las obras de Pérez Jiménez",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 107,
+     "a": 1040.5,
+     "b": 1047.4,
+     "shows": "La avenida Bolívar pasa bajo las torres del Centro Simón Bolívar",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 108,
+     "a": 1048.5,
+     "b": 1059.1,
+     "shows": "Tráfico en la avenida Bolívar de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 109,
+     "a": 1059.13,
+     "b": 1069.73,
+     "shows": "La avenida Bolívar de Caracas desde lo alto",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 112,
+     "a": 1091.97,
+     "b": 1102.97,
+     "shows": "Un edificio de apartamentos con un mosaico gigante en la fachada",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 113,
+     "a": 1107.53,
+     "b": 1113.93,
+     "shows": "Una casa de arquitectura moderna en una colina de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 114,
+     "a": 1115.0,
+     "b": 1123.2,
+     "shows": "Una casa señorial de Caracas al pie del Ávila",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 115,
+     "a": 1124.1,
+     "b": 1129.2,
+     "shows": "La torre de una iglesia con el Ávila detrás",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 117,
+     "a": 1142.45,
+     "b": 1151.15,
+     "shows": "Una avenida de la Ciudad Universitaria junto a un muro curvo",
+     "place": "Ciudad Universitaria de Caracas",
+     "people": ""
+    },
+    {
+     "n": 118,
+     "a": 1151.75,
+     "b": 1161.15,
+     "shows": "Un automóvil pasa ante un edificio con un mural en la Ciudad Universitaria",
+     "place": "Ciudad Universitaria de Caracas",
+     "people": ""
+    },
+    {
+     "n": 120,
+     "a": 1169.5,
+     "b": 1172.4,
+     "shows": "Un hombre camina junto a una escultura y un mural abstractos en la Ciudad Universitaria",
+     "place": "Ciudad Universitaria de Caracas",
+     "people": ""
+    },
+    {
+     "n": 121,
+     "a": 1176.75,
+     "b": 1185.95,
+     "shows": "La Ciudad Universitaria y Caracas bajo las montañas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 122,
+     "a": 1185.95,
+     "b": 1195.15,
+     "shows": "Los estadios de la Ciudad Universitaria desde lo alto",
+     "place": "Ciudad Universitaria de Caracas",
+     "people": ""
+    },
+    {
+     "n": 123,
+     "a": 1195.75,
+     "b": 1200.15,
+     "shows": "Superbloques de viviendas populares en las colinas de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 124,
+     "a": 1200.75,
+     "b": 1207.45,
+     "shows": "Los superbloques recién construidos en los cerros de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 125,
+     "a": 1208.0,
+     "b": 1212.7,
+     "shows": "Peatones y automóviles americanos en un cruce de Caracas, desde arriba",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 126,
+     "a": 1213.25,
+     "b": 1224.15,
+     "shows": "El escaparate de una tienda de electrodomésticos en Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 128,
+     "a": 1240.2,
+     "b": 1246.4,
+     "shows": "Un hombre camina por la plaza Bolívar de Caracas, llena de árboles",
+     "place": "Plaza Bolívar, Caracas",
+     "people": ""
+    },
+    {
+     "n": 129,
+     "a": 1247.0,
+     "b": 1251.7,
+     "shows": "La estatua ecuestre de Simón Bolívar en la plaza Bolívar de Caracas",
+     "place": "Plaza Bolívar, Caracas",
+     "people": ""
+    },
+    {
+     "n": 133,
+     "a": 1284.9,
+     "b": 1288.9,
+     "shows": "El patio con arcos de una casa colonial de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 144,
+     "a": 1361.5,
+     "b": 1367.2,
+     "shows": "Una mujer y dos niños bajan de un avión en Maracaibo",
+     "place": "Aeropuerto de Maracaibo",
+     "people": ""
+    },
+    {
+     "n": 152,
+     "a": 1437.75,
+     "b": 1447.95,
+     "shows": "Atardecer sobre las torres petroleras del lago de Maracaibo",
+     "place": "Lago de Maracaibo",
+     "people": ""
+    }
+   ]
+  },
+  {
+   "id": "kennedy_1961",
+   "title": "Forging the Alliance",
+   "year": 1961,
+   "country": "Venezuela",
+   "credit": "USIS, Biblioteca Kennedy",
+   "license": "dominio público",
+   "url": "https://archive.org/download/main_20211204/main.mp4",
+   "page": "https://archive.org/details/main_20211204",
+   "shots": [
+    {
+     "n": 10,
+     "a": 85.25,
+     "b": 88.65,
+     "shows": "Una autopista de Caracas junto al río Guaire, con edificios nuevos y el Ávila",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 11,
+     "a": 89.25,
+     "b": 92.65,
+     "shows": "Tráfico en una autopista elevada de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 12,
+     "a": 96.5,
+     "b": 100.5,
+     "shows": "Carteles de bienvenida a Kennedy en una valla",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 13,
+     "a": 105.0,
+     "b": 108.7,
+     "shows": "El avión de Kennedy en la pista, con la guardia formada y el público",
+     "place": "Aeropuerto de Maiquetía",
+     "people": ""
+    },
+    {
+     "n": 14,
+     "a": 113.5,
+     "b": 117.9,
+     "shows": "John F. Kennedy y Jacqueline Kennedy salen del avión",
+     "place": "Aeropuerto de Maiquetía",
+     "people": ""
+    },
+    {
+     "n": 17,
+     "a": 148.23,
+     "b": 155.63,
+     "shows": "Rómulo Betancourt y Kennedy ante los micrófonos en la pista del aeropuerto",
+     "place": "Aeropuerto de Maiquetía",
+     "people": "Rómulo Betancourt y John F. Kennedy"
+    },
+    {
+     "n": 18,
+     "a": 161.75,
+     "b": 164.55,
+     "shows": "Una multitud espera en la acera de una avenida",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 19,
+     "a": 170.92,
+     "b": 173.92,
+     "shows": "Hombres, mujeres y niños saludan desde la acera de una avenida",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 21,
+     "a": 182.5,
+     "b": 189.9,
+     "shows": "Helicópteros vuelan sobre montañas verdes",
+     "place": "",
+     "people": ""
+    },
+    {
+     "n": 22,
+     "a": 190.5,
+     "b": 194.4,
+     "shows": "Casas nuevas de un programa de vivienda rural, vistas desde el aire",
+     "place": "El Frío",
+     "people": ""
+    },
+    {
+     "n": 24,
+     "a": 210.09,
+     "b": 213.69,
+     "shows": "Corte de cinta de un proyecto de vivienda rural, con campesinos y autoridades",
+     "place": "El Frío",
+     "people": ""
+    },
+    {
+     "n": 26,
+     "a": 232.8,
+     "b": 236.9,
+     "shows": "Campesinos con sombrero se acercan a dar la mano a Kennedy",
+     "place": "La Morita",
+     "people": ""
+    },
+    {
+     "n": 29,
+     "a": 261.17,
+     "b": 266.87,
+     "shows": "Entrega de títulos de tierra a familias campesinas durante la reforma agraria",
+     "place": "La Morita",
+     "people": ""
+    },
+    {
+     "n": 31,
+     "a": 277.85,
+     "b": 286.85,
+     "shows": "Miles de campesinos reunidos en un campo durante un acto de la reforma agraria",
+     "place": "La Morita",
+     "people": ""
+    },
+    {
+     "n": 32,
+     "a": 291.95,
+     "b": 298.95,
+     "shows": "John F. Kennedy habla ante los micrófonos en un acto de la reforma agraria",
+     "place": "La Morita",
+     "people": "John F. Kennedy"
+    },
+    {
+     "n": 36,
+     "a": 337.69,
+     "b": 348.89,
+     "shows": "Jacqueline Kennedy habla ante los micrófonos junto a su marido",
+     "place": "La Morita",
+     "people": "Jacqueline Kennedy"
+    },
+    {
+     "n": 42,
+     "a": 402.0,
+     "b": 406.9,
+     "shows": "Una multitud alrededor de la tribuna en un acto al aire libre",
+     "place": "La Morita",
+     "people": ""
+    },
+    {
+     "n": 44,
+     "a": 420.5,
+     "b": 423.9,
+     "shows": "Un helicóptero vuela sobre el valle de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 46,
+     "a": 443.35,
+     "b": 447.95,
+     "shows": "El Panteón Nacional y su plaza con gente",
+     "place": "Panteón Nacional, Caracas",
+     "people": ""
+    },
+    {
+     "n": 47,
+     "a": 448.5,
+     "b": 452.5,
+     "shows": "Multitud ante la entrada del Panteón Nacional",
+     "place": "Panteón Nacional, Caracas",
+     "people": ""
+    },
+    {
+     "n": 50,
+     "a": 476.02,
+     "b": 481.62,
+     "shows": "Soldados y público rodean el coche de Kennedy a la salida del Panteón Nacional",
+     "place": "Panteón Nacional, Caracas",
+     "people": ""
+    },
+    {
+     "n": 51,
+     "a": 486.98,
+     "b": 489.48,
+     "shows": "Una comitiva de coches entre la multitud en una calle de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 52,
+     "a": 494.25,
+     "b": 497.45,
+     "shows": "Motocicletas de escolta y un coche oficial por una calle de Caracas",
+     "place": "Caracas",
+     "people": ""
+    },
+    {
+     "n": 55,
+     "a": 508.0,
+     "b": 512.4,
+     "shows": "Kennedy y Betancourt salen entre autoridades",
+     "place": "Panteón Nacional, Caracas",
+     "people": "Rómulo Betancourt y John F. Kennedy"
+    },
+    {
+     "n": 57,
+     "a": 528.0,
+     "b": 530.9,
+     "shows": "Militares y autoridades venezolanas forman en la pista de un aeropuerto",
+     "place": "",
+     "people": ""
+    }
+   ]
+  }
+ ]
+}

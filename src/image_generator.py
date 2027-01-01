@@ -1,20 +1,21 @@
 """
 Módulo de Generación y Descarga de Imágenes Reales y Coherentes.
-100% enfocado en imágenes fotográficas reales y de alta resolución (1920x1080).
-Soporta:
-1. Google Imagen 3 (vía SDK google-genai)
-2. Fal.ai (Flux Schnell en 16:9)
-3. Stability AI / Replicate
-4. API de Pexels (fotos de stock reales si se define PEXELS_API_KEY)
-5. Pollinations.ai vía URL directa: https://image.pollinations.ai/prompt/{prompt}?width=1920&height=1080&nologo=true
-6. NASA Deep Space & Cosmology Archive (fotografías espaciales reales en 4K)
-7. Wikimedia Commons (archivo histórico real)
+Prioriza material histórico real curado antes de recurrir a stock o IA:
+1. Artículos de Wikipedia (ES + EN) con imágenes embebidas y licencias verificadas
+2. NASA Archive (temas espaciales/astronómicos)
+3. Wikimedia Commons por escena y por tema (bilingüe)
+4. Openverse (bibliotecas y museos con licencias libres comerciales)
+5. Pexels API (stock contemporáneo para objetos atemporales)
+6. Cloudflare Workers AI (FLUX.2 Klein / FLUX.1 Schnell gratuito para huecos)
+7. Google Imagen 3 / Fal.ai / Pollinations (si tienen clave y saldo activo)
 Los candidatos se auditan por lote con Gemini Vision (src/quality_gate.py); ninguno se aprueba sin auditoría visual.
 """
+import base64
 import hashlib
 import os
 import re
 import shutil
+import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -25,10 +26,15 @@ import requests
 
 from src.config import settings
 from src.logger import logger
-from src.quality_gate import SOURCE_KINDS, audit_images_batch, find_duplicates, load_manifest, save_manifest, vote_on_doubtful
+from src.quality_gate import (
+    _archive_conflict, audit_images_batch, find_duplicates, image_context, load_manifest, requires_archive,
+    save_manifest, vote_on_doubtful,
+)
 from src.script_generator import Scene
+from src.wiki_media import (
+    WIKI_HEADERS, biography_category, fetch_wikipedia_article_images, gives_away, rank_wiki_images_for_scene, scene_article_leads,
+)
 
-# Encabezados estándar de navegador para evitar bloqueos
 BROWSER_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -37,6 +43,18 @@ BROWSER_HEADERS = {
     ),
     "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
 }
+
+_PROVIDER_STATE_LOCK = threading.Lock()
+_CLOUDFLARE_EXHAUSTED = False
+_POLLINATIONS_EXHAUSTED = False
+
+
+def reset_provider_session_flags() -> None:
+    """Reinicia banderas de cuota agotada por sesión (útil en tests)."""
+    global _CLOUDFLARE_EXHAUSTED, _POLLINATIONS_EXHAUSTED
+    with _PROVIDER_STATE_LOCK:
+        _CLOUDFLARE_EXHAUSTED = False
+        _POLLINATIONS_EXHAUSTED = False
 
 
 def _generate_with_google_imagen(prompt: str, output_path: Path, aspect_ratio: str = "16:9") -> bool:
@@ -63,6 +81,7 @@ def _generate_with_google_imagen(prompt: str, output_path: Path, aspect_ratio: s
         if result.generated_images:
             img_bytes = result.generated_images[0].image.image_bytes
             output_path.write_bytes(img_bytes)
+            _normalize_image_to_resolution(output_path, aspect_ratio, force_crop=True)
             logger.success("Imagen guardada con Google Imagen 3: {}", output_path)
             return True
         return False
@@ -96,6 +115,7 @@ def _generate_with_fal(prompt: str, output_path: Path, aspect_ratio: str = "16:9
                 img_resp = requests.get(image_url, timeout=30)
                 if img_resp.status_code == 200:
                     output_path.write_bytes(img_resp.content)
+                    _normalize_image_to_resolution(output_path, aspect_ratio, force_crop=True)
                     logger.success("Imagen guardada con Fal.ai: {}", output_path)
                     return True
         return False
@@ -104,40 +124,192 @@ def _generate_with_fal(prompt: str, output_path: Path, aspect_ratio: str = "16:9
         return False
 
 
-MAX_CROP_RATIO = 1.25  # por encima, recortar perdería demasiado: se usa fondo desenfocado
+def _sanitize_ai_prompt(prompt: str, max_words: int = 85) -> str:
+    clean = re.sub(r"\bportraits?\b", "cinematic framing", prompt or "", flags=re.IGNORECASE)
+    clean = re.sub(r"[^\w\s,.:;-]", " ", clean)
+    return " ".join(clean.split()[:max_words])
+
+
+def _decode_cloudflare_image_response(resp: requests.Response) -> Optional[bytes]:
+    ctype = (resp.headers.get("Content-Type") or "").lower()
+    if ctype.startswith("image/") and len(resp.content) > 5000:
+        return resp.content
+    try:
+        payload = resp.json()
+    except Exception:
+        return None
+    b64 = (payload.get("result") or {}).get("image")
+    if not b64 or not isinstance(b64, str):
+        return None
+    if "," in b64 and b64.strip().startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+    try:
+        raw = base64.b64decode(b64)
+        return raw if len(raw) > 5000 else None
+    except Exception:
+        return None
+
+
+def _generate_with_cloudflare_ai(
+    prompt: str,
+    output_path: Path,
+    aspect_ratio: str = "16:9",
+) -> bool:
+    """
+    Genera imagen en Cloudflare Workers AI (nivel gratuito 10k neuronas/día):
+    intenta primero el modelo FLUX.2 configurado (multipart con width/height 9:16 o 16:9)
+    y si no está soportado cae a @cf/black-forest-labs/flux-1-schnell (JSON prompt+steps).
+    """
+    global _CLOUDFLARE_EXHAUSTED
+    with _PROVIDER_STATE_LOCK:
+        if _CLOUDFLARE_EXHAUSTED:
+            return False
+
+    account_id = getattr(settings, "CLOUDFLARE_ACCOUNT_ID", "") or os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    api_token = getattr(settings, "CLOUDFLARE_API_TOKEN", "") or os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not account_id or not api_token:
+        return False
+
+    clean_prompt = _sanitize_ai_prompt(prompt, max_words=85)
+    primary_model = (
+        getattr(settings, "CLOUDFLARE_AI_MODEL", "")
+        or os.getenv("CLOUDFLARE_AI_MODEL", "")
+        or "@cf/black-forest-labs/flux-2-klein-4b"
+    ).strip()
+    schnell_model = "@cf/black-forest-labs/flux-1-schnell"
+    models_to_try = [primary_model]
+    if primary_model != schnell_model:
+        models_to_try.append(schnell_model)
+
+    w, h = (768, 1344) if aspect_ratio == "9:16" else (1344, 768)
+    headers = {"Authorization": f"Bearer {api_token}"}
+
+    for model in models_to_try:
+        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+        try:
+            logger.info("Generando visual con Cloudflare Workers AI ({}, {})...", model.split("/")[-1], aspect_ratio)
+            if "flux-2" in model:
+                files = {
+                    "prompt": (None, clean_prompt),
+                    "width": (None, str(w)),
+                    "height": (None, str(h)),
+                    "steps": (None, "4"),
+                }
+                resp = requests.post(url, headers=headers, files=files, timeout=60)
+            else:
+                resp = requests.post(url, headers=headers, json={"prompt": clean_prompt, "steps": 4}, timeout=60)
+
+            if resp.status_code == 200:
+                img_bytes = _decode_cloudflare_image_response(resp)
+                if img_bytes:
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_bytes(img_bytes)
+                    _normalize_image_to_resolution(output_path, aspect_ratio, force_crop=True)
+                    logger.success("Visual generado con Cloudflare Workers AI ({}): {}", model.split("/")[-1], output_path.name)
+                    return True
+                logger.warning("Cloudflare AI ({}) respondió 200 pero sin bytes de imagen válidos.", model)
+                continue
+
+            if resp.status_code in (401, 403):
+                with _PROVIDER_STATE_LOCK:
+                    _CLOUDFLARE_EXHAUSTED = True
+                logger.warning("Cloudflare Workers AI rechazó credenciales (HTTP {}); desactivado para la sesión.", resp.status_code)
+                return False
+
+            if resp.status_code in (402, 429):
+                with _PROVIDER_STATE_LOCK:
+                    _CLOUDFLARE_EXHAUSTED = True
+                logger.warning("Cloudflare Workers AI alcanzó límite/cuota (HTTP {}); desactivado para la sesión.", resp.status_code)
+                return False
+
+            logger.warning("Cloudflare AI ({}) respondió HTTP {}; probando alternativa...", model, resp.status_code)
+        except Exception as e:
+            logger.warning("Fallo consultando Cloudflare AI ({}): {}", model, e)
+
+    return False
+
+
+ARCHIVE_WIDTH = 2400  # ancho de las fotos de archivo: recortadas en vertical aún llenan los 1080 px
+MAX_CROP_RATIO = 1.25  # por encima, recortar perdería demasiado: se usa encuadre editorial de museo
+
+
+def keep(before: dict, after: dict) -> dict:
+    """La ficha nueva de una escena, con las fotos que ya la acompañaban (src/more_photos.py)."""
+    return {**after, "more": before["more"]} if before.get("more") else after
+
+
+def _shared_entry(shared: dict) -> dict:
+    """De la caché común se aprovecha la foto de la escena, no las que otro video le añadió."""
+    return {key: value for key, value in shared.items() if key != "more"}
+
+
+def raw_source_path(image_path: Path) -> Path:
+    """Ruta del sidecar JPEG horizontal crudo para paneos panorámicos en 9:16."""
+    return image_path.with_name(f"{image_path.stem}_raw.jpg")
 
 
 def _fit_with_blurred_background(im, target_w: int, target_h: int):
-    """Coloca la imagen completa (ajustada al ancho o alto) sobre una versión desenfocada y oscurecida de sí misma."""
+    """Conserva los cuatro extremos del original, sin biseles ni marcos artificiales."""
     from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
     background = ImageOps.fit(im, (target_w, target_h), method=Image.Resampling.LANCZOS)
-    background = background.filter(ImageFilter.GaussianBlur(radius=40))
-    background = ImageEnhance.Brightness(background).enhance(0.55)
-    foreground = ImageOps.contain(im, (target_w, target_h), method=Image.Resampling.LANCZOS)
-    background.paste(foreground, ((target_w - foreground.width) // 2, (target_h - foreground.height) // 2))
-    return background
+    background = background.filter(ImageFilter.GaussianBlur(radius=52))
+    background = ImageEnhance.Color(background).enhance(0.50)
+    background = ImageEnhance.Brightness(background).enhance(0.24)
+
+    # Viñeta radial hacia obsidiana profunda en las esquinas
+    sw, sh = (108, 192) if target_h > target_w else (192, 108)
+    vig = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    px = vig.load()
+    cx, cy = (sw - 1) / 2.0, (sh - 1) / 2.0
+    max_r = (cx ** 2 + cy ** 2) ** 0.5
+    for y in range(sh):
+        for x in range(sw):
+            dist = (((x - cx) ** 2 + (y - cy) ** 2) ** 0.5) / max(max_r, 1.0)
+            alpha = int(min(210, 48 + 165 * (dist ** 1.45)))
+            px[x, y] = (10, 9, 13, alpha)
+    vig_full = vig.resize((target_w, target_h), Image.Resampling.BICUBIC)
+    canvas = Image.alpha_composite(background.convert("RGBA"), vig_full)
+
+    bounds = (int(target_w * .94), int(target_h * .90))
+    original = ImageOps.contain(im, bounds, method=Image.Resampling.LANCZOS)
+    canvas.paste(original, ((target_w - original.width) // 2,
+                            int((target_h - original.height) * (.46 if target_h > target_w else .5))))
+    return canvas.convert("RGB")
 
 
-def _normalize_image_to_resolution(image_path: Path, aspect_ratio: str = "16:9") -> bool:
+def _normalize_image_to_resolution(
+    image_path: Path,
+    aspect_ratio: str = "16:9",
+    force_crop: bool = False,
+) -> bool:
     """
     Garantiza que la imagen esté exactamente en resolución requerida:
     1920x1080 (16:9) o 1080x1920 (9:16 vertical), sin bordes negros ni distorsión.
-    Si el formato de origen difiere mucho (ej. foto horizontal de archivo en video vertical),
-    la coloca completa sobre un fondo desenfocado en vez de recortar el centro.
-    Aplica mejoras visuales sutiles (contraste, nitidez) si está habilitado.
+    Si el formato de origen difiere mucho y force_crop=False, coloca la lámina editorial
+    sobre fondo oscuro. Con force_crop=False guarda además el original completo en *_raw.jpg.
     """
     try:
         from PIL import Image, ImageOps, ImageEnhance
         target_w, target_h = (1080, 1920) if aspect_ratio == "9:16" else (1920, 1080)
+        raw_sidecar = raw_source_path(image_path)
         with Image.open(image_path) as im:
             im = im.convert("RGB")
-            src_ratio, dst_ratio = im.width / im.height, target_w / target_h
-            if max(src_ratio, dst_ratio) / min(src_ratio, dst_ratio) > MAX_CROP_RATIO:
+            src_ratio, dst_ratio = im.width / max(im.height, 1), target_w / target_h
+
+            if force_crop:
+                raw_sidecar.unlink(missing_ok=True)
+            else:
+                # El montaje recorta, encuadra y rotula a partir del original, no de esta copia ya encajada.
+                full = im.copy()
+                full.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+                full.save(raw_sidecar, format="JPEG", quality=92, optimize=True)
+
+            if not force_crop and max(src_ratio, dst_ratio) / min(src_ratio, dst_ratio) > MAX_CROP_RATIO:
                 fitted = _fit_with_blurred_background(im, target_w, target_h)
             else:
                 fitted = ImageOps.fit(im, (target_w, target_h), method=Image.Resampling.LANCZOS)
 
-            # Optimización estética para estilo documental cinematográfico
             if getattr(settings, "ENABLE_IMAGE_ENHANCEMENT", True):
                 try:
                     fitted = ImageEnhance.Sharpness(fitted).enhance(1.12)
@@ -158,9 +330,15 @@ def _extract_keywords_from_prompt(prompt: str) -> str:
     cleaned = re.sub(r"[^\w\s]", " ", cleaned)
     words = [
         w for w in cleaned.split()
-        if len(w) > 3 and w.lower() not in {"with", "that", "from", "into", "over", "under", "dramatic", "hyper", "style", "view", "shot", "scene"}
+        if len(w) > 3 and w.lower() not in {"with", "that", "from", "into", "over", "under", "dramatic", "hyper", "style", "view", "shot", "scene", "mobile", "safe", "zone", "framing"}
     ]
-    return " ".join(words[:5]) or "history documentary"
+    return " ".join(words[:4]) or "history documentary"
+
+
+_HUMAN_MENTION_RE = re.compile(
+    r"\b(hands?|fingers?|person|people|human|silhouette|soldier|officer|man|woman|crowd|squad|figure|sailor|rider|execution)\b",
+    re.IGNORECASE,
+)
 
 
 def _build_cohesive_prompt(
@@ -171,8 +349,7 @@ def _build_cohesive_prompt(
 ) -> str:
     """
     Combina el prompt de la escena con la biblia visual global (VisualContract)
-    garantizando coherencia de paleta, iluminación y estilo cinematográfico.
-    Sanitiza activamente contra el 'prompt poisoning' eliminando palabras ambiguas como 'portrait'.
+    garantizando coherencia de paleta, iluminación y estilo cinematográfico sin contradicciones.
     """
     if not visual_contract:
         return base_prompt
@@ -194,9 +371,11 @@ def _build_cohesive_prompt(
     if lighting and lighting.lower() not in base_prompt.lower():
         components.append(f"Lighting: {lighting}")
 
-    # Directivas estrictas anti-hallucination / anti-poisoning según el tipo de plano
-    if shot_type in ("environmental_wide", "macro_detail"):
-        components.append("uninhabited scene, empty surroundings, no humans, no people, inanimate subject, clean archival focus")
+    mentions_human = bool(_HUMAN_MENTION_RE.search(base_prompt))
+    if shot_type == "environmental_wide" and not mentions_human:
+        components.append("uninhabited scene, empty surroundings, no humans, no people, clean archival focus")
+    elif shot_type == "macro_detail" and not mentions_human:
+        components.append("inanimate subject, uninhabited close-up, no people, clean archival focus")
     elif shot_type == "silhouette_backlight":
         components.append("shadow silhouette from behind, back view, no frontal face visible")
     elif shot_type == "over_the_shoulder":
@@ -209,10 +388,8 @@ def _build_cohesive_prompt(
     )
     components.append(f"{ratio_tag}, authentic documentary film still, 35mm fine grain, no text, no captions, no watermark")
 
-    # Limpieza final de términos tóxicos de encuadre (singular y plural)
     raw_prompt = ". ".join(components)
-    sanitized = re.sub(r"\bportraits?\b", "cinematic framing", raw_prompt, flags=re.IGNORECASE)
-    return sanitized
+    return re.sub(r"\bportraits?\b", "cinematic framing", raw_prompt, flags=re.IGNORECASE)
 
 
 def _pollinations_key() -> str:
@@ -228,39 +405,37 @@ def _generate_with_pollinations_flux(
     aspect_ratio: str = "16:9",
     seed: Optional[int] = None,
 ) -> bool:
-    """
-    Intenta generar imagen cinemática vía Pollinations AI:
-    Soporta clave de API para modelos premium y fallback a modelo estándar en 16:9 o 9:16 con semilla consistente.
-    Aplica desinfección estricta de prompts contra el envenenamiento por palabras de encuadre humano.
-    """
-    # Desinfectar cualquier remanente de 'portrait' o 'portraits' para evitar que Flux pinte rostros/mujeres
-    clean_prompt = re.sub(r"\bportraits?\b", "cinematic framing", prompt, flags=re.IGNORECASE)
-    clean_prompt = re.sub(r"[^\w\s,.:;-]", " ", clean_prompt)
-    clean_prompt = " ".join(clean_prompt.split()[:65])
+    """Genera imagen cinemática vía Pollinations AI con cortocircuito de sesión ante HTTP 402."""
+    global _POLLINATIONS_EXHAUSTED
+    with _PROVIDER_STATE_LOCK:
+        if _POLLINATIONS_EXHAUSTED:
+            return False
+
+    clean_prompt = _sanitize_ai_prompt(prompt, max_words=65)
     encoded = urllib.parse.quote(clean_prompt)
 
     target_w, target_h = (1080, 1920) if aspect_ratio == "9:16" else (1920, 1080)
     seed_param = f"&seed={seed}" if seed is not None else ""
 
-    # Sin clave, Pollinations entrega un modelo básico con marca de agua que el control siempre rechaza
     api_key = _pollinations_key()
     if not api_key:
         return False
     headers = dict(BROWSER_HEADERS)
     headers["Authorization"] = f"Bearer {api_key}"
-    # API con clave (sk_): cobra del saldo de Pollen; FLUX schnell ~0,002 Pollen por imagen
     url = f"https://gen.pollinations.ai/image/{encoded}?model=flux&width={target_w}&height={target_h}{seed_param}&nologo=true"
 
     try:
         logger.info("Intentando generación vía Pollinations ({}) [{}] (seed: {})...", aspect_ratio, f"{target_w}x{target_h}", seed or "auto")
-        resp = requests.get(url, headers=headers, timeout=90)
+        resp = requests.get(url, headers=headers, timeout=60)
         if resp.status_code == 200 and len(resp.content) > 10000:
             output_path.write_bytes(resp.content)
-            _normalize_image_to_resolution(output_path, aspect_ratio)
+            _normalize_image_to_resolution(output_path, aspect_ratio, force_crop=True)
             logger.success("Visual cinemático generado con Pollinations: {}", output_path.name)
             return True
         if resp.status_code == 402:
-            logger.warning("Pollinations: saldo de Pollen insuficiente (HTTP 402).")
+            with _PROVIDER_STATE_LOCK:
+                _POLLINATIONS_EXHAUSTED = True
+            logger.warning("Pollinations: saldo de Pollen insuficiente (HTTP 402); desactivado para el resto de la sesión.")
         else:
             logger.warning("Pollinations respondió HTTP {}", resp.status_code)
         return False
@@ -269,8 +444,8 @@ def _generate_with_pollinations_flux(
         return False
 
 
-_WIKIMEDIA_HEADERS = {"User-Agent": "EducationalVideoBot/1.0 (educational; open-source documentary)"}
-_BLOCKED_LICENSE = re.compile(r"\b(NC|ND)\b|non-?commercial|no derivatives", re.IGNORECASE)
+_WIKIMEDIA_HEADERS = WIKI_HEADERS
+_BLOCKED_LICENSE = re.compile(r"\b(NC|ND)\b|non-?commercial|no derivatives|non-?free|fair\s*use", re.IGNORECASE)
 _ARCHIVE_TRANSLATIONS = {
     "agujeros negros": "black hole",
     "agujero negro": "black hole",
@@ -287,45 +462,78 @@ def _strip_html(value: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", value)).strip()
 
 
+_COMMONS_TURN = threading.Lock()
+_COMMONS_REST_S = 20
+_commons_rest_until = 0.0
+
+
+def _wikimedia_search(query: str, target_width: int, *, category: bool = False) -> tuple[dict, ...]:
+    """
+    Busca en Commons de una en una: su buscador rechaza las consultas simultáneas («too busy»). Si aun así se satura,
+    las siguientes consultas pasan directamente a otra fuente durante unos segundos, en lugar de esperar una por una.
+    """
+    global _commons_rest_until
+    with _COMMONS_TURN:
+        for attempt in range(2):
+            if time.monotonic() < _commons_rest_until:
+                return ()
+            try:
+                # lru_cache no conserva excepciones: una saturación no equivale a cero resultados.
+                return _commons_results(query, target_width, category)
+            except (requests.RequestException, ValueError) as exc:
+                if attempt:
+                    logger.warning("Commons no disponible para '{}': {}. Se usan otras fuentes durante {} s.", query, exc, _COMMONS_REST_S)
+                    _commons_rest_until = time.monotonic() + _COMMONS_REST_S
+                else:
+                    time.sleep(1.5)
+    return ()
+
+
 @lru_cache(maxsize=256)
-def _wikimedia_search(query: str, target_width: int) -> tuple[dict, ...]:
+def _commons_results(query: str, target_width: int, category: bool = False) -> tuple[dict, ...]:
     """
     Busca imágenes JPEG/PNG en Wikimedia Commons con autor y licencia (en caché por sesión).
     Descarta licencias no comerciales (NC), sin obras derivadas (ND) o sin licencia declarada.
     """
-    url = (
-        f"https://commons.wikimedia.org/w/api.php?action=query&generator=search"
-        f"&gsrsearch={urllib.parse.quote(query)}&gsrnamespace=6&gsrlimit=10&format=json"
-        f"&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth={target_width}"
-        f"&iiextmetadatafilter=LicenseShortName|Artist|LicenseUrl|AttributionRequired"
-    )
-    try:
-        resp = requests.get(url, headers=_WIKIMEDIA_HEADERS, timeout=12)
-        if resp.status_code != 200:
-            return ()
-        pages = sorted(resp.json().get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 0))
-    except Exception as e:
-        logger.warning("Fallo al consultar Wikimedia Commons ('{}'): {}", query, e)
-        return ()
+    params = dict(action="query", format="json", prop="imageinfo", iiprop="url|mime|size|extmetadata",
+                  iiurlwidth=target_width,
+                  iiextmetadatafilter="LicenseShortName|Artist|LicenseUrl|AttributionRequired|ImageDescription")
+    if category:
+        params.update(generator="categorymembers", gcmtitle=f"Category:{query}", gcmtype="file", gcmlimit=50)
+    else:
+        params.update(generator="search", gsrsearch=query, gsrnamespace=6, gsrlimit=10)
+    resp = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=_WIKIMEDIA_HEADERS, timeout=12)
+    resp.raise_for_status()
+    payload = resp.json()
+    if "error" in payload:
+        raise ValueError(payload["error"].get("code", "error de búsqueda"))
+    pages = sorted(payload.get("query", {}).get("pages", {}).values(), key=lambda p: p.get("index", 0))
     results = []
     for page in pages:
         info = page.get("imageinfo", [{}])[0]
         img_url = info.get("thumburl") or info.get("url")
         mime = info.get("mime", "")
+        width = int(info.get("width") or 0)
+        height = int(info.get("height") or 0)
         md = info.get("extmetadata", {})
         license_name = _strip_html(md.get("LicenseShortName", {}).get("value", ""))
         if not img_url or not ("image/jpeg" in mime or "image/png" in mime):
+            continue
+        if (width and width < 400) or (height and height < 300):
             continue
         if not license_name or _BLOCKED_LICENSE.search(license_name):
             continue
         results.append({
             "url": img_url,
             "title": page.get("title", ""),
+            "description": _strip_html(md.get("ImageDescription", {}).get("value", ""))[:250],
             "page_url": info.get("descriptionurl", ""),
             "author": _strip_html(md.get("Artist", {}).get("value", "")) or "Autor desconocido",
             "license": license_name,
             "license_url": md.get("LicenseUrl", {}).get("value", ""),
             "attribution_required": md.get("AttributionRequired", {}).get("value", "true") != "false",
+            "width": width,
+            "height": height,
         })
     return tuple(results)
 
@@ -338,19 +546,27 @@ def _scene_archive_queries(
     places: Optional[list[str]] = None,
 ) -> list[str]:
     """
-    Consultas por escena, de más específica a más general: las consultas de archivo del guion,
-    las palabras clave con la década, sin ella, simplificadas, y por último lugar + década de la época.
+    Consultas por escena, de más específica a más general: consultas bilingües del guion,
+    palabras clave limpias con década, sin ella, simplificadas, y por último lugar + década.
     """
-    query = (keywords or _extract_keywords_from_prompt(prompt)).strip()
+    raw_kw = re.sub(r"[,;]+", " ", (keywords or "")).strip()
+    query = " ".join((raw_kw or _extract_keywords_from_prompt(prompt)).split())
     q_clean = query.lower()
     for es_term, en_term in _ARCHIVE_TRANSLATIONS.items():
         if es_term in q_clean:
             query = q_clean.replace(es_term, en_term)
             break
-    queries = [q.strip() for q in (archive_queries or []) if q and q.strip()]
+    queries = []
+    for term in archive_queries or []:
+        if term and term.strip():
+            queries.append(term.strip())
+            timeless = re.sub(r"\s+(?:1\d{3}|20\d{2})s?$", "", term.strip())
+            if timeless != term.strip() and len(timeless.split()) >= 2:
+                queries.append(timeless)
     if decade and decade not in query and not re.search(r"\b1[0-9]{3}s?\b", query):
         queries.append(f"{query} {decade}")
-    queries.append(query)
+    if query:
+        queries.append(query)
     words = query.split()
     if len(words) > 3:
         queries.append(" ".join(words[:3]))
@@ -377,6 +593,55 @@ def _download_candidate(meta: dict, output_path: Path, aspect_ratio: str, header
     return None
 
 
+def _asset_key(url: str) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.hostname in {"upload.wikimedia.org", "thumb.wikimedia.org"}:
+        if "/thumb/" in parsed.path:
+            return parsed.path.replace("/thumb/", "/").rsplit("/", 1)[0]
+        return parsed.path
+    return url
+
+
+def _is_url_available(url: str, seen_urls: Optional[set[str]], claim_lock: Optional[threading.Lock]) -> bool:
+    if seen_urls is None:
+        return True
+    url = _asset_key(url)
+    if claim_lock:
+        with claim_lock:
+            return url not in seen_urls
+    return url not in seen_urls
+
+
+def _claim_url(url: str, seen_urls: Optional[set[str]], claim_lock: Optional[threading.Lock]) -> bool:
+    if seen_urls is None:
+        return True
+    url = _asset_key(url)
+    if claim_lock:
+        with claim_lock:
+            if url in seen_urls:
+                return False
+            seen_urls.add(url)
+            return True
+    if url in seen_urls:
+        return False
+    seen_urls.add(url)
+    return True
+
+
+def _rank_archive(scene: Scene, candidates: list[dict]) -> list[dict]:
+    queries = list(scene.archive_queries or [])
+    keywords = scene.search_keywords or ""
+    if scene.subject_name:
+        queries.insert(0, scene.subject_name)
+        keywords = ""  # El encuadre genérico no identifica a una persona.
+    leads = [m for m in candidates if not scene.subject_name and m.get("article_query") in queries
+             and m.get("article_title")]
+    ranked = rank_wiki_images_for_scene([m for m in candidates if not m.get("article_query")],
+                                        scene.narration_text, queries, keywords, scene.scene_id)
+    ranked.extend(leads)
+    return [meta for meta in ranked if not _archive_conflict(image_context(scene, "wikimedia_scene", meta))]
+
+
 def _fetch_from_archive(
     search: Callable[[str], tuple[dict, ...]],
     label: str,
@@ -384,32 +649,71 @@ def _fetch_from_archive(
     output_path: Path,
     aspect_ratio: str = "16:9",
     index: int = 0,
+    seen_urls: Optional[set[str]] = None,
+    claim_lock: Optional[threading.Lock] = None,
+    scene: Optional[Scene] = None,
 ) -> Optional[dict]:
     """
-    Descarga el candidato número `index` de un archivo combinando varias consultas.
-    queries: [(consulta, rotación)]; la rotación reparte entre escenas los resultados de una consulta genérica
-    para que no todas empiecen por la misma foto. Retorna los metadatos (autor, licencia) o None.
+    Descarga un candidato válido de un archivo combinando varias consultas sin repetir URLs ya probadas.
+    Si un candidato falla al descargar, salta hasta 3 candidatos siguientes antes de abandonar la fuente.
     """
     candidates: list[dict] = []
+    local_seen: set[str] = set()
+    if seen_urls is not None:
+        index = 0
     for q, rotate in queries:
         found = list(search(q))
         if rotate and found:
             k = rotate % len(found)
             found = found[k:] + found[:k]
-        seen = {c["url"] for c in candidates}
-        candidates += [c for c in found if c["url"] not in seen]
-        if len(candidates) > index:
+        for c in found:
+            u = c["url"]
+            if u not in local_seen and _is_url_available(u, seen_urls, claim_lock):
+                local_seen.add(u)
+                candidates.append(c)
+        if scene and found:
+            candidates = _rank_archive(scene, candidates)
+        if len(candidates) > index + 2:
             break
+
     if index >= len(candidates):
         return None
-    meta = candidates[index]
-    logger.info("Descargando de {}: {} ({})", label, meta["title"], meta["license"])
-    return _download_candidate(meta, output_path, aspect_ratio, headers=_WIKIMEDIA_HEADERS)
+
+    tried = 0
+    for meta in candidates[index:]:
+        if tried >= 3:
+            break
+        if not _claim_url(meta["url"], seen_urls, claim_lock):
+            continue
+        tried += 1
+        logger.info("Descargando de {}: {} ({})", label, meta["title"], meta["license"])
+        downloaded = _download_candidate(meta, output_path, aspect_ratio, headers=_WIKIMEDIA_HEADERS)
+        if downloaded:
+            return downloaded
+    return None
 
 
-def _fetch_from_wikimedia_commons(queries: list[tuple[str, int]], output_path: Path, aspect_ratio: str = "16:9", index: int = 0) -> Optional[dict]:
-    target_width = 1080 if aspect_ratio == "9:16" else 1920
-    return _fetch_from_archive(lambda q: _wikimedia_search(q, target_width), "Wikimedia Commons", queries, output_path, aspect_ratio, index)
+def _fetch_from_wikimedia_commons(
+    queries: list[tuple[str, int]],
+    output_path: Path,
+    aspect_ratio: str = "16:9",
+    index: int = 0,
+    seen_urls: Optional[set[str]] = None,
+    claim_lock: Optional[threading.Lock] = None,
+    scene: Optional[Scene] = None,
+) -> Optional[dict]:
+    target_width = ARCHIVE_WIDTH
+    return _fetch_from_archive(
+        lambda q: _wikimedia_search(q, target_width),
+        "Wikimedia Commons",
+        queries,
+        output_path,
+        aspect_ratio,
+        index,
+        seen_urls=seen_urls,
+        claim_lock=claim_lock,
+        scene=scene,
+    )
 
 
 _OPENVERSE_PUBLIC_DOMAIN = {"cc0", "pdm"}
@@ -419,7 +723,7 @@ _OPENVERSE_PUBLIC_DOMAIN = {"cc0", "pdm"}
 def _openverse_search(query: str) -> tuple[dict, ...]:
     """
     Busca en Openverse (Flickr Commons, bibliotecas y museos; sin cuenta) solo licencias que permiten
-    uso comercial y modificación. Límite anónimo ~20 peticiones/min: ante 429 se espera y se reintenta una vez.
+    uso comercial y modificación.
     """
     url = (
         f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(query)}"
@@ -430,7 +734,7 @@ def _openverse_search(query: str) -> tuple[dict, ...]:
         try:
             resp = requests.get(url, headers=_WIKIMEDIA_HEADERS, timeout=20)
             if resp.status_code == 429 and attempt == 0:
-                time.sleep(4)
+                time.sleep(3)
                 continue
             if resp.status_code == 200:
                 data = resp.json()
@@ -458,15 +762,33 @@ def _openverse_search(query: str) -> tuple[dict, ...]:
     return tuple(results)
 
 
-def _fetch_from_openverse(queries: list[tuple[str, int]], output_path: Path, aspect_ratio: str = "16:9", index: int = 0) -> Optional[dict]:
-    return _fetch_from_archive(_openverse_search, "Openverse", queries, output_path, aspect_ratio, index)
+def _fetch_from_openverse(
+    queries: list[tuple[str, int]],
+    output_path: Path,
+    aspect_ratio: str = "16:9",
+    index: int = 0,
+    seen_urls: Optional[set[str]] = None,
+    claim_lock: Optional[threading.Lock] = None,
+    scene: Optional[Scene] = None,
+) -> Optional[dict]:
+    return _fetch_from_archive(
+        _openverse_search,
+        "Openverse",
+        queries,
+        output_path,
+        aspect_ratio,
+        index,
+        seen_urls=seen_urls,
+        claim_lock=claim_lock,
+        scene=scene,
+    )
 
 
 @lru_cache(maxsize=256)
 def _pexels_search(query: str, orientation: str) -> tuple[dict, ...]:
     """Busca en Pexels API y retorna las fotos con su autor (en caché por sesión)."""
     api_key = getattr(settings, "PEXELS_API_KEY", "") or os.getenv("PEXELS_API_KEY", "")
-    headers = {"Authorization": api_key, "User-Agent": "EducationalVideoBot/1.0 (educational documentary video)"}
+    headers = {"Authorization": api_key, "User-Agent": "VideosEducativosBot/2.0 (educational documentary video)"}
     orient_param = f"&orientation={orientation}" if orientation else ""
     url = f"https://api.pexels.com/v1/search?query={urllib.parse.quote(query)}{orient_param}&per_page=5"
     try:
@@ -494,32 +816,35 @@ def _pexels_search(query: str, orientation: str) -> tuple[dict, ...]:
     return tuple(results)
 
 
-def _fetch_from_pexels(prompt: str, keywords: str, output_path: Path, aspect_ratio: str = "16:9", index: int = 0) -> Optional[dict]:
+def _fetch_from_pexels(
+    prompt: str,
+    keywords: str,
+    output_path: Path,
+    aspect_ratio: str = "16:9",
+    index: int = 0,
+    seen_urls: Optional[set[str]] = None,
+    claim_lock: Optional[threading.Lock] = None,
+    scene: Optional[Scene] = None,
+) -> Optional[dict]:
     """
-    Descarga el candidato número `index` de Pexels usando una cascada de consultas
-    (específica -> simplificada -> sin filtro de orientación). La auditoría se hace por lote después.
+    Descarga un candidato de Pexels limpiando comas de keywords para evitar búsquedas rotas por nombres propios.
     """
     api_key = getattr(settings, "PEXELS_API_KEY", "") or os.getenv("PEXELS_API_KEY", "")
     if not api_key:
         logger.debug("Pexels API key no configurada (PEXELS_API_KEY). Saltando Pexels.")
         return None
 
-    # 1. Construir cascada inteligente de términos de búsqueda
-    primary_query = (keywords or "").strip()
+    clean_phrases = [re.sub(r"[^\w\s-]", " ", part).strip() for part in (keywords or "").split(",")]
+    clean_phrases = [" ".join(p.split()[:4]) for p in clean_phrases if p.strip()]
     extracted_prompt_query = _extract_keywords_from_prompt(prompt)
 
     query_candidates: list[str] = []
-    if primary_query:
-        query_candidates.append(primary_query)
-        words = primary_query.split()
-        if len(words) > 2:
-            query_candidates.append(" ".join(words[:2]))
-            query_candidates.append(" ".join(words[-2:]))
-
+    for ph in clean_phrases:
+        if ph and ph not in query_candidates:
+            query_candidates.append(ph)
     if extracted_prompt_query and extracted_prompt_query not in query_candidates:
         query_candidates.append(extracted_prompt_query)
 
-    # 2. Estrategias escalonadas: consulta principal y secundaria en la orientación objetivo, luego orientación abierta
     target_orientation = "portrait" if aspect_ratio == "9:16" else "landscape"
     search_strategies: list[tuple[str, str]] = []
     if query_candidates:
@@ -529,56 +854,58 @@ def _fetch_from_pexels(prompt: str, keywords: str, output_path: Path, aspect_rat
         search_strategies.append((query_candidates[0], ""))
 
     candidates: list[dict] = []
+    local_seen: set[str] = set()
+    if seen_urls is not None:
+        index = 0
     for query, orientation in search_strategies:
-        seen = {c["url"] for c in candidates}
-        candidates += [c for c in _pexels_search(query, orientation) if c["url"] not in seen]
-        if len(candidates) > index:
+        for c in _pexels_search(query, orientation):
+            if scene and _archive_conflict(image_context(scene, "pexels", c)):
+                continue
+            u = c["url"]
+            if u not in local_seen and _is_url_available(u, seen_urls, claim_lock):
+                local_seen.add(u)
+                candidates.append(c)
+        if len(candidates) > index + 1:
             break
     if index >= len(candidates):
         return None
 
-    logger.info("Descargando candidato #{} de Pexels para '{}'...", index + 1, primary_query or extracted_prompt_query)
-    return _download_candidate(candidates[index], output_path, aspect_ratio)
+    logger.info("Descargando candidato #{} de Pexels para '{}'...", index + 1, query_candidates[0] if query_candidates else extracted_prompt_query)
+    tried = 0
+    for meta in candidates[index:]:
+        if tried >= 2:
+            break
+        if not _claim_url(meta["url"], seen_urls, claim_lock):
+            continue
+        tried += 1
+        dl = _download_candidate(meta, output_path, aspect_ratio)
+        if dl:
+            return dl
+    return None
 
 
-def _fetch_from_nasa_archive(prompt: str, output_path: Path, scene_id: int, aspect_ratio: str = "16:9") -> bool:
-    """
-    Obtiene fotografías científicas reales en alta resolución del archivo oficial de la NASA.
-    Solo se activa si el tema o prompt contiene términos astronómicos o cosmológicos explícitos.
-    """
-    space_pattern = re.compile(
-        r"\b(space|galaxy|galaxies|nebula|universe|stars?|astronomy|cosmic|black hole|telescope|planets?|solar system|multiverse|quantum|everett)\b",
-        re.IGNORECASE
-    )
-    if not space_pattern.search(prompt):
-        return False
-
-    logger.info("Consultando archivo fotográfico oficial de la NASA...")
-    space_terms = ["nebula", "galaxy", "deep space", "hubble", "james webb", "cosmology", "stars", "black hole"]
-    selected_term = space_terms[(scene_id - 1) % len(space_terms)]
-
-    url = f"https://images-api.nasa.gov/search?q={urllib.parse.quote(selected_term)}&media_type=image"
-
-    try:
-        resp = requests.get(url, headers=BROWSER_HEADERS, timeout=12)
-        if resp.status_code == 200:
-            items = resp.json().get("collection", {}).get("items", [])
-            if items:
-                idx = (scene_id * 3) % len(items)
-                links = items[idx].get("links", [])
-                if links:
-                    img_url = links[0].get("href")
-                    if img_url:
-                        dl = requests.get(img_url, headers=BROWSER_HEADERS, timeout=15)
-                        if dl.status_code == 200 and len(dl.content) > 10000:
-                            output_path.write_bytes(dl.content)
-                            _normalize_image_to_resolution(output_path, aspect_ratio)
-                            logger.success("Fotografía espacial real de la NASA obtenida: {}", output_path.name)
-                            return True
-        return False
-    except Exception as e:
-        logger.warning("Fallo al consultar NASA Archive: {}", e)
-        return False
+@lru_cache(maxsize=64)
+def _nasa_search(query: str) -> tuple[dict, ...]:
+    resp = requests.get("https://images-api.nasa.gov/search", headers=BROWSER_HEADERS, timeout=12,
+                        params={"q": query, "media_type": "image", "page_size": 20})
+    resp.raise_for_status()
+    results = []
+    for record in resp.json().get("collection", {}).get("items", []):
+        if not record.get("data"):
+            continue
+        data = record["data"][0]
+        identifier, center = data.get("nasa_id"), data.get("center")
+        description = _strip_html(data.get("description") or "")
+        if (not identifier or not center or data.get("secondary_creator") or data.get("photographer")
+                or re.search(r"copyright|©|courtesy|all rights reserved", description, re.I)):
+            continue
+        url = next((link.get("href") for link in record.get("links", [])
+                    if link.get("render") == "image" and "~medium.jpg" in (link.get("href") or "")), None)
+        if url:
+            results.append(dict(url=url, title=data.get("title") or identifier, description=description[:250],
+                                page_url=f"https://images.nasa.gov/details/{identifier}", author=f"NASA/{center}",
+                                license="NASA Media Usage Guidelines", attribution_required=True))
+    return tuple(results)
 
 
 def _generate_procedural_fallback_image(scene_id: int, prompt: str, output_path: Path, aspect_ratio: str = "16:9") -> bool:
@@ -592,14 +919,13 @@ def _generate_procedural_fallback_image(scene_id: int, prompt: str, output_path:
         img = Image.new("RGB", (target_w, target_h), (12, 16, 24))
         draw = ImageDraw.Draw(img)
 
-        # Paletas documentales oscuras y elegantes según el ID de la escena
         color_palettes = [
-            ((15, 23, 42), (30, 41, 59)),    # Slate dark
-            ((24, 24, 27), (39, 39, 42)),    # Zinc dark
-            ((10, 18, 30), (20, 35, 60)),    # Deep ocean
-            ((28, 15, 19), (45, 20, 25)),    # Dark mahogany
-            ((18, 22, 25), (32, 44, 48)),    # Deep teal
-            ((25, 20, 15), (42, 32, 22)),    # Amber bronze dark
+            ((15, 23, 42), (30, 41, 59)),
+            ((24, 24, 27), (39, 39, 42)),
+            ((10, 18, 30), (20, 35, 60)),
+            ((28, 15, 19), (45, 20, 25)),
+            ((18, 22, 25), (32, 44, 48)),
+            ((25, 20, 15), (42, 32, 22)),
         ]
         top_col, bot_col = color_palettes[scene_id % len(color_palettes)]
 
@@ -612,6 +938,7 @@ def _generate_procedural_fallback_image(scene_id: int, prompt: str, output_path:
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         img.save(output_path, format="PNG")
+        raw_source_path(output_path).unlink(missing_ok=True)
         logger.warning("Fondo procedural generado como salvaguarda para escena #{:03d}: {}", scene_id, output_path.name)
         return True
     except Exception as e:
@@ -619,14 +946,31 @@ def _generate_procedural_fallback_image(scene_id: int, prompt: str, output_path:
         return False
 
 
-# Máximo de candidatos por fuente para cada escena
 _SOURCE_LIMITS = {
-    "wikimedia_topic": 4, "wikimedia_scene": 5, "openverse": 4, "pexels": 3, "nasa": 1,
-    "fal": 1, "imagen": 1, "pollinations": 2,
+    "archive_catalog": 1,
+    "archive_reserve": 2,
+    "wikimedia_category": 2,
+    "wikipedia_article": 2,
+    "wikimedia_topic": 1,
+    "wikimedia_scene": 2,
+    "openverse": 1,
+    "pexels": 1,
+    "nasa": 1,
+    "cloudflare_ai": 2,
+    "fal": 1,
+    "imagen": 1,
+    "pollinations": 2,
 }
-MAX_AUDIT_ROUNDS = 8  # cada ronda prueba un candidato por escena pendiente y cuesta una llamada de visión
-# "Reparar escenas" (FR-19.3): candidatos extra por fuente para escenas cuya búsqueda ya se agotó
-REPAIR_BONUS = {"wikimedia_topic": 2, "wikimedia_scene": 2, "openverse": 2, "pollinations": 3}
+MAX_AUDIT_ROUNDS = 8
+REPAIR_BONUS = {
+    "wikimedia_category": 2,
+    "wikipedia_article": 2,
+    "wikimedia_topic": 2,
+    "wikimedia_scene": 2,
+    "openverse": 2,
+    "cloudflare_ai": 2,
+    "pollinations": 3,
+}
 
 FetchFn = Callable[[Path, int], Optional[dict]]
 
@@ -635,17 +979,66 @@ def _ai_meta(provider_name: str, ok: bool) -> Optional[dict]:
     return {"title": "", "author": provider_name, "license": "Generada por IA", "attribution_required": False} if ok else None
 
 
+def _archive_terms_list(visual_contract: Optional[object]) -> list[str]:
+    raw = getattr(visual_contract, "archive_search_terms", None)
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        return [p.strip() for p in re.split(r"[,;]+", raw) if p.strip()]
+    return [str(p).strip() for p in raw if str(p).strip()]
+
+
+def _fetch_from_wiki_pool(
+    ranked_candidates: list[dict],
+    output_path: Path,
+    aspect_ratio: str,
+    index: int,
+    seen_urls: set[str],
+    claim_lock: Optional[threading.Lock] = None,
+) -> Optional[dict]:
+    tried = 0
+    for meta in ranked_candidates:
+        if tried >= 3:
+            break
+        if not _claim_url(meta["url"], seen_urls, claim_lock):
+            continue
+        tried += 1
+        logger.info("Descargando de Wikipedia: {} ({})", meta["title"], meta["license"])
+        downloaded = _download_candidate(meta, output_path, aspect_ratio, headers=_WIKIMEDIA_HEADERS)
+        if downloaded:
+            return downloaded
+    return None
+
+
+def _tells_itself(scene: Scene) -> bool:
+    """La cuenta atrás y el veredicto llevan su propio rótulo: solo tienen foto si el guion eligió una. Buscarla traía imágenes que no venían a cuento."""
+    return not scene.archive_file and (scene.part or "").startswith(("cuenta", "veredicto"))
+
+
+def _catalog_for(scene: Scene, catalog: Optional[list[dict]]) -> list[dict]:
+    """Las fotos del guion que valen para esta escena: antes de la respuesta, ninguna que la dé; en un ranking, las de su puesto."""
+    place = re.fullmatch(r"puesto (\d+)", scene.part or "")
+    if scene.hide:
+        return [e for e in catalog or [] if not e["code"].startswith("A") and not gives_away(scene.hide, f"{e['title']} {e.get('label', '')}", loose=True)]
+    return [e for e in catalog or [] if not place or e.get("item") in (None, int(place[1]))]
+
+
 def _build_source_plan(
     scene: Scene,
     provider: Optional[str],
     aspect_ratio: str,
     visual_contract: Optional[object],
     topic_seed: Optional[int],
+    wiki_pool: Optional[list[dict]] = None,
+    seen_urls: Optional[set[str]] = None,
+    claim_lock: Optional[threading.Lock] = None,
+    catalog: Optional[list[dict]] = None,
 ) -> list[tuple[str, FetchFn]]:
     """
-    Define el orden de fuentes para una escena: archivo real primero (Wikimedia por tema, Wikimedia y Openverse por escena),
-    luego stock (Pexels), NASA y por último IA. Cada fuente descarga su candidato número `index`
-    sin auditarlo (la auditoría visual se hace después, por lote) y retorna sus metadatos de autor/licencia.
+    Define el orden de fuentes para una escena:
+    Foto asignada por el guion -> resto de fuentes de archivo -> reserva del protagonista -> stock e IA.
+    Categoría biográfica si procede -> Wikipedia -> NASA -> Wikimedia por escena y por tema -> Openverse.
+    Solo si no exige archivo: Pexels -> Cloudflare Workers AI -> Fal/Imagen/Pollinations.
     """
     selected_provider = (provider or settings.IMAGE_PROVIDER).lower()
     shot_type = scene.shot_type or "macro_detail"
@@ -653,47 +1046,119 @@ def _build_source_plan(
     keywords = scene.search_keywords or ""
     cohesive_prompt = _build_cohesive_prompt(prompt, visual_contract, shot_type=shot_type, aspect_ratio=aspect_ratio)
     scene_seed = (topic_seed + scene.scene_id * 31) if topic_seed is not None else None
+    url_tracker = seen_urls if seen_urls is not None else set()
 
     era = getattr(visual_contract, "era_setting", "") or ""
     year = re.search(r"\b(1[0-9]{3})s?\b", era)
     decade = f"{int(year.group(1)) // 10 * 10}s" if year else None
-    topic_terms = (getattr(visual_contract, "archive_search_terms", None) or "").strip()
+    topic_terms = _archive_terms_list(visual_contract)
 
     plan: list[tuple[str, FetchFn]] = []
+    catalog = _catalog_for(scene, catalog)
+    if scene.hide:
+        wiki_pool = [e for e in wiki_pool or [] if not _archive_conflict(image_context(scene, "wikipedia_article", e))]
 
-    # 1. Wikimedia por tema: fotos reales del hecho (ej. "Emu War"), primero combinadas con la escena
-    if topic_terms:
-        scene_words = " ".join(keywords.split()[:2])
-        topic_queries = [(f"{topic_terms} {scene_words}".strip(), 0), (topic_terms, scene.scene_id - 1)]
-        plan.append(("wikimedia_topic", lambda out, i: _fetch_from_wikimedia_commons(topic_queries, out, aspect_ratio, index=i)))
+    assigned = next((e for e in catalog or [] if scene.archive_file and e["title"] == scene.archive_file), None)
+    if assigned:
+        # Ya está reservada para esta escena desde el guion: no hay que buscarla ni disputarla.
+        plan.append(("archive_catalog", lambda out, i: _download_candidate(assigned, out, aspect_ratio, headers=_WIKIMEDIA_HEADERS)))
 
-    # 2. Wikimedia y Openverse por escena: consultas del guion, palabras clave con década y lugar + década
+    category = biography_category(scene.subject_name or "", scene.narration_text, scene.archive_queries or [],
+                                  getattr(visual_contract, "wikipedia_titles", None) or [])
+    if category:
+        width = 1080 if aspect_ratio == "9:16" else 1920
+        plan.append(("wikimedia_category", lambda out, i: _fetch_from_archive(
+            lambda q: _wikimedia_search(q, width, category=True), "Commons por categoría",
+            [(category, 0)], out, aspect_ratio, i, url_tracker, claim_lock, scene,
+        )))
+
+    # 1. Imágenes reales curadas de artículos de Wikipedia (ES + EN)
+    if wiki_pool:
+        ranked_wiki = _rank_archive(scene, wiki_pool)
+        plan.append((
+            "wikipedia_article",
+            lambda out, i, rw=ranked_wiki: _fetch_from_wiki_pool(rw, out, aspect_ratio, i, url_tracker, claim_lock),
+        ))
+
+    space_queries = [(q, 0) for q in (scene.archive_queries or [keywords])
+                     if re.search(r"\b(nasa|apollo|lunar|moon|galaxy|nebula|hubble|astronomy|telescope|solar system)\b", q, re.I)]
+    if space_queries:
+        plan.append(("nasa", lambda out, i: _fetch_from_archive(
+            _nasa_search, "NASA", space_queries[:2], out, aspect_ratio, i, url_tracker, claim_lock, scene
+        )))
+
+    # 2. Antes del tema general, buscar el objeto o lugar concreto de la escena.
     scene_queries = [
         (q, 0) for q in _scene_archive_queries(prompt, keywords, decade, scene.archive_queries, _era_places(era))
     ]
-    plan.append(("wikimedia_scene", lambda out, i: _fetch_from_wikimedia_commons(scene_queries, out, aspect_ratio, index=i)))
-    plan.append(("openverse", lambda out, i: _fetch_from_openverse(scene_queries, out, aspect_ratio, index=i)))
+    plan.append((
+        "wikimedia_scene",
+        lambda out, i: _fetch_from_wikimedia_commons(
+            scene_queries, out, aspect_ratio, index=i, seen_urls=url_tracker, claim_lock=claim_lock, scene=scene
+        ),
+    ))
 
-    # 3. Pexels API (stock contemporáneo: útil para paisajes y objetos atemporales)
-    plan.append(("pexels", lambda out, i: _fetch_from_pexels(prompt, keywords, out, aspect_ratio=aspect_ratio, index=i)))
+    # 3. Wikimedia por tema y Openverse.
+    if topic_terms:
+        clean_kw = re.sub(r"[,;]+", " ", keywords).strip()
+        scene_word = " ".join(clean_kw.split()[:2])
+        topic_queries: list[tuple[str, int]] = []
+        if scene_word:
+            topic_queries.append((f"{topic_terms[0]} {scene_word}".strip(), 0))
+        for term in topic_terms[:3]:
+            topic_queries.append((term, scene.scene_id - 1))
+        plan.append((
+            "wikimedia_topic",
+            lambda out, i, tq=topic_queries: _fetch_from_wikimedia_commons(
+                tq, out, aspect_ratio, index=i, seen_urls=url_tracker, claim_lock=claim_lock, scene=scene
+            ),
+        ))
 
-    # 4. NASA (solo temas astronómicos)
-    plan.append(("nasa", lambda out, i: {"title": "", "author": "NASA", "license": "NASA (dominio público)", "attribution_required": False}
-                 if _fetch_from_nasa_archive(prompt, out, scene.scene_id, aspect_ratio=aspect_ratio) else None))
+    plan.append((
+        "openverse",
+        lambda out, i, sq=scene_queries: _fetch_from_openverse(
+            sq, out, aspect_ratio, index=i, seen_urls=url_tracker, claim_lock=claim_lock, scene=scene
+        ),
+    ))
+    reserve = [e for e in catalog or [] if e["code"].startswith("A")
+               and not _archive_conflict(image_context(scene, "archive_reserve", e))]
+    if reserve:
+        plan.append(("archive_reserve", lambda out, i: _fetch_from_wiki_pool(reserve, out, aspect_ratio, i, url_tracker, claim_lock)))
+    if requires_archive(scene):
+        return plan
 
-    # 5. Fal.ai Flux-Schnell (si hay API Key de Fal o se selecciona fal)
+    # 4. Pexels API (stock contemporáneo atemporal)
+    plan.append((
+        "pexels",
+        lambda out, i: _fetch_from_pexels(
+            prompt, keywords, out, aspect_ratio=aspect_ratio, index=i, seen_urls=url_tracker, claim_lock=claim_lock,
+            scene=scene,
+        ),
+    ))
+
+    # 6. Cloudflare Workers AI (FLUX gratuito para huecos narrativos sin archivo)
+    if (getattr(settings, "CLOUDFLARE_ACCOUNT_ID", "") or os.getenv("CLOUDFLARE_ACCOUNT_ID", "")) and (
+        getattr(settings, "CLOUDFLARE_API_TOKEN", "") or os.getenv("CLOUDFLARE_API_TOKEN", "")
+    ):
+        remedy_cf = f"{cohesive_prompt}, clean composition, authentic period detail, no modern objects, no text, no watermark"
+
+        def _cloudflare_fetch(out: Path, i: int) -> Optional[dict]:
+            p = cohesive_prompt if i == 0 else remedy_cf
+            return _ai_meta("Cloudflare Workers AI", _generate_with_cloudflare_ai(p, out, aspect_ratio=aspect_ratio))
+
+        plan.append(("cloudflare_ai", _cloudflare_fetch))
+
+    # 7. Fal.ai Flux-Schnell
     if selected_provider == "fal" or (settings.IMAGE_API_KEY and settings.IMAGE_API_KEY.startswith("fal_")):
-        plan.append(("fal", lambda out, i: _ai_meta("Fal.ai Flux", bool(
-            _generate_with_fal(cohesive_prompt, out, aspect_ratio=aspect_ratio) and _normalize_image_to_resolution(out, aspect_ratio)))))
+        plan.append(("fal", lambda out, i: _ai_meta("Fal.ai Flux", _generate_with_fal(cohesive_prompt, out, aspect_ratio=aspect_ratio))))
 
-    # 6. Google Imagen (si hay API Key de Google configurada o se selecciona imagen)
+    # 8. Google Imagen
     if selected_provider == "imagen" or (settings.IMAGE_API_KEY and "AIza" in settings.IMAGE_API_KEY):
-        plan.append(("imagen", lambda out, i: _ai_meta("Google Imagen", bool(
-            _generate_with_google_imagen(cohesive_prompt, out, aspect_ratio=aspect_ratio) and _normalize_image_to_resolution(out, aspect_ratio)))))
+        plan.append(("imagen", lambda out, i: _ai_meta("Google Imagen", _generate_with_google_imagen(cohesive_prompt, out, aspect_ratio=aspect_ratio))))
 
-    # 7. Pollinations (FLUX) solo con clave: sin ella las imágenes traen marca de agua y siempre se rechazan
+    # 9. Pollinations (FLUX) si tiene clave y saldo activo
     if _pollinations_key():
-        remedy_prompt = f"{cohesive_prompt}, uninhabited scene, absolutely no humans, no people, clean frame, no watermarks, no logos"
+        remedy_prompt = f"{cohesive_prompt}, clean frame, no watermarks, no logos, no text"
 
         def _pollinations(out: Path, i: int) -> Optional[dict]:
             if i == 0:
@@ -729,12 +1194,92 @@ def _fetch_next_candidate(state: dict, output_path: Path) -> Optional[str]:
         if meta is not None and output_path.exists() and output_path.stat().st_size > 10000:
             state["meta"] = meta
             return name
-        state["pos"] += 1  # fuente caída o sin más resultados: pasar a la siguiente
+        state["pos"] += 1
     return None
 
 
+def _previous_signature(scene: Scene, aspect_ratio: str) -> str:
+    key = f"qa3|{aspect_ratio}|{scene.visual_prompt}|{scene.narration_text}|{scene.subject_name}|{scene.shot_type}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
 def _prompt_signature(scene: Scene, aspect_ratio: str) -> str:
-    return hashlib.sha1(f"{aspect_ratio}|{scene.visual_prompt}".encode("utf-8")).hexdigest()[:16]
+    key = f"qa4|{_previous_signature(scene, aspect_ratio)}|{scene.archive_queries}|{scene.search_keywords}"
+    if scene.archive_file:
+        key += f"|{scene.archive_file}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+
+
+def _collect_wiki_pool(
+    topic: Optional[str],
+    visual_contract: Optional[object],
+    aspect_ratio: str,
+    scenes: Optional[list[Scene]] = None,
+) -> list[dict]:
+    terms: list[str] = []
+    for t in (getattr(visual_contract, "wikipedia_titles", None) or []):
+        if t and str(t).strip() not in terms:
+            terms.append(str(t).strip())
+    for t in _archive_terms_list(visual_contract):
+        if t not in terms:
+            terms.append(t)
+    if topic and topic.strip() not in terms:
+        terms.append(topic.strip())
+    queries = [q for scene in scenes or [] if not scene.subject_name for q in (scene.archive_queries or [])[:2]]
+    target_width = ARCHIVE_WIDTH
+    try:
+        pool = fetch_wikipedia_article_images(terms, target_width=target_width)
+        pool.extend(scene_article_leads(queries, target_width))
+        if pool:
+            logger.info("Pool de imágenes curadas en Wikipedia (ES/EN): {} candidatas.", len(pool))
+        return pool
+    except Exception as e:
+        logger.debug("No se pudo construir pool de Wikipedia: {}", e)
+        return []
+
+
+def fetch_single_scene_with_query(
+    scene: Scene,
+    query: str,
+    output_path: Path,
+    aspect_ratio: str = "9:16",
+    visual_contract: Optional[object] = None,
+    use_ai: bool = False,
+) -> Optional[dict]:
+    """
+    Busca o genera una imagen para una única escena usando una consulta manual del usuario
+    (usado por el inspector de escenas de la interfaz y CLI --search-scene).
+    Retorna {"source": ..., "meta": ...} o None.
+    """
+    clean_query = (query or "").strip() or (scene.search_keywords or scene.visual_prompt)
+    if use_ai:
+        prompt = f"{clean_query}. {_build_cohesive_prompt(scene.visual_prompt, visual_contract, shot_type=scene.shot_type, aspect_ratio=aspect_ratio)}"
+        if _generate_with_cloudflare_ai(prompt, output_path, aspect_ratio=aspect_ratio):
+            return {"source": "cloudflare_ai", "meta": _ai_meta("Cloudflare Workers AI", True)}
+        if _pollinations_key() and _generate_with_pollinations_flux(prompt, output_path, aspect_ratio=aspect_ratio):
+            return {"source": "pollinations", "meta": _ai_meta("Pollinations", True)}
+        return None
+
+    target_w = ARCHIVE_WIDTH
+    search_scene = scene.model_copy(update={"archive_queries": [clean_query], "search_keywords": clean_query})
+    wiki_pool = fetch_wikipedia_article_images([clean_query], target_width=target_w)
+    if wiki_pool:
+        ranked = _rank_archive(search_scene, wiki_pool)
+        meta = _fetch_from_wiki_pool(ranked, output_path, aspect_ratio, 0, set())
+        if meta:
+            return {"source": "wikipedia_article", "meta": meta}
+
+    q_list = [(clean_query, 0)]
+    for source_name, fn in (
+        ("wikimedia_scene", lambda: _fetch_from_wikimedia_commons(q_list, output_path, aspect_ratio, scene=search_scene)),
+        ("openverse", lambda: _fetch_from_openverse(q_list, output_path, aspect_ratio, scene=search_scene)),
+        ("pexels", lambda: _fetch_from_pexels(clean_query, clean_query, output_path, aspect_ratio=aspect_ratio,
+                                            scene=search_scene)),
+    ):
+        meta = fn()
+        if meta:
+            return {"source": source_name, "meta": meta}
+    return None
 
 
 def generate_images_for_scenes(
@@ -745,16 +1290,11 @@ def generate_images_for_scenes(
     aspect_ratio: str = "16:9",
     visual_contract: Optional[object] = None,
     repair: bool = False,
+    catalog: Optional[list[dict]] = None,
 ) -> List[Path]:
     """
-    Con repair=True solo se rehacen las escenas no aprobadas: su búsqueda se reabre desde la primera fuente
-    (sin repetir candidatos ya probados) con los intentos extra de REPAIR_BONUS.
-    Obtiene una imagen por escena en assets/images/scene_{idx:03d}.png (16:9 o 9:16):
-    1. Reutiliza imágenes en caché solo si el prompt de la escena no cambió (firma por escena).
-    2. Descarga candidatos de la cascada de fuentes sin auditar.
-    3. Descarta duplicados y audita todo el lote con UNA llamada de visión por ronda.
-    4. Re-intenta solo las escenas rechazadas, hasta MAX_AUDIT_ROUNDS rondas.
-    El estado de cada escena queda en image_manifest.json para el control de calidad previo a publicar.
+    Obtiene y audita visualmente una imagen por escena en output_dir/scene_{idx:03d}.png.
+    Con repair=True rehace únicamente las escenas no aprobadas ampliando sus límites.
     """
     target_dir = output_dir or settings.IMAGES_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -763,7 +1303,8 @@ def generate_images_for_scenes(
     workers = getattr(settings, "CONCURRENT_IMAGE_WORKERS", 4)
     qa_enabled = getattr(settings, "ENABLE_IMAGE_QA_GATEKEEPER", True)
     era = getattr(visual_contract, "era_setting", "") if visual_contract else ""
-    topic_label = (getattr(visual_contract, "archive_search_terms", None) or topic or "") if visual_contract else (topic or "")
+    topic_terms = _archive_terms_list(visual_contract)
+    topic_label = topic or (topic_terms[0] if topic_terms else "")
     logger.info("Iniciando obtención de {} imágenes (Workers: {}, Formato: {}, Tema: '{}')...", total, workers, aspect_ratio, topic or "General")
 
     manifest = load_manifest(target_dir)
@@ -780,48 +1321,89 @@ def generate_images_for_scenes(
         shared = cache_manifest["scenes"].get(str(idx), {})
         shared_path = settings.IMAGES_DIR / filename
 
-        if img_path.exists() and img_path.stat().st_size > 10000 and cached.get("prompt_sig") == sig:
+        if _tells_itself(scene) and cached.get("audit") != "approved":
+            _generate_procedural_fallback_image(idx, scene.visual_prompt, img_path, aspect_ratio=aspect_ratio)
+            entries[idx] = keep(cached, {"prompt_sig": sig, "source": "procedural", "audit": "graphic", "reason": "", "issues": []})
+            continue
+        legacy = repair and cached.get("prompt_sig") == _previous_signature(scene, aspect_ratio)
+        if img_path.exists() and img_path.stat().st_size > 10000 and (
+                cached.get("prompt_sig") == sig or legacy or (repair and cached.get("source") == "manual")):
             logger.info("Reutilizando imagen en caché para escena #{:03d} (auditoría previa: {})", idx, cached.get("audit"))
             entries[idx] = cached
+            if legacy and cached.get("source") != "manual":
+                cached["prompt_sig"] = sig
+                if cached.get("audit") == "approved":
+                    cached["audit"] = "pending"
         elif shared_path.exists() and shared_path.stat().st_size > 10000 and shared.get("prompt_sig") == sig:
             shutil.copy2(shared_path, img_path)
+            shared_raw = raw_source_path(shared_path)
+            dst_raw = raw_source_path(img_path)
+            if shared_raw.exists():
+                shutil.copy2(shared_raw, dst_raw)
+            else:
+                dst_raw.unlink(missing_ok=True)
             logger.info("Reutilizando imagen de assets/images/ para escena #{:03d} (auditoría previa: {})", idx, shared.get("audit"))
-            entries[idx] = dict(shared)
+            entries[idx] = _shared_entry(shared)
         else:
-            entries[idx] = {"prompt_sig": sig, "source": None, "audit": "pending", "reason": "", "issues": []}
+            entries[idx] = keep(cached, {"prompt_sig": sig, "source": None, "audit": "pending", "reason": "", "issues": []})
             to_fetch.append(idx)
             continue
-        if entries[idx].get("audit") in ("rejected", "duplicate"):
-            to_fetch.append(idx)  # se continúa la cascada donde quedó (ver "cascade" más abajo)
+        entry = entries[idx]
+        context = image_context(scene, entry.get("source"), entry.get("credit") or {})
+        conflict = _archive_conflict({**context, "reason": entry.get("reason")}, topic_label)
+        if conflict:
+            logger.warning("Escena #{:03d}: descartando imagen en caché: {}", idx, conflict)
+            entry.update(audit="rejected", reason=conflict, issues=["ARCHIVE_CONFLICT"], impact=0)
+        if entry.get("audit") in ("rejected", "duplicate", "no_source"):
+            to_fetch.append(idx)
         elif entries[idx].get("audit") != "approved":
             to_audit.add(idx)
 
     paths = {idx: target_dir / f"scene_{idx:03d}.png" for idx in range(1, total + 1)}
     topic_seed = int(hashlib.sha1(topic.lower().strip().encode("utf-8")).hexdigest(), 16) % 500000 if topic else 12345
+    wiki_pool = None
+
     states = {}
-    for idx in to_fetch:
-        plan = _build_source_plan(scenes[idx - 1], provider, aspect_ratio, visual_contract, topic_seed)
+    shared_claimed_urls: set[str] = set()
+    claim_lock = threading.Lock()
+    for e in entries.values():
+        prev_u = (e.get("credit") or {}).get("url")
+        if prev_u:
+            shared_claimed_urls.add(_asset_key(prev_u))
+    assigned_files = {scene.archive_file for scene in scenes if scene.archive_file}
+    shared_claimed_urls.update(_asset_key(e["url"]) for e in catalog or [] if e["title"] in assigned_files)
+
+    def _prepare_retry(idx: int) -> None:
+        nonlocal wiki_pool
+        if wiki_pool is None:
+            wiki_pool = _collect_wiki_pool(topic, visual_contract, aspect_ratio, scenes)
+        plan = _build_source_plan(
+            scenes[idx - 1], provider, aspect_ratio, visual_contract, topic_seed,
+            wiki_pool=wiki_pool, seen_urls=shared_claimed_urls, claim_lock=claim_lock, catalog=catalog,
+        )
         state = {"idx": idx, "pos": 0, "tries": {}, "plan": plan}
         saved = entries[idx].get("cascade")
         if saved:
-            # Reanudar: misma fuente y mismos candidatos ya probados, para no repetir los rechazados
             names = [name for name, _ in plan]
             state["pos"] = names.index(saved["source"]) if saved.get("source") in names else 0
             state["tries"] = dict(saved.get("tries", {}))
             state["meta"] = entries[idx].get("credit")
             if repair:
-                state["pos"], state["bonus"] = 0, REPAIR_BONUS
+                # Reabrir fuentes agotadas sin gastar las ocho rondas en las dos primeras.
+                state["pos"] = 0
+                state["bonus"] = {
+                    name: min(extra, state["tries"].get(name, 0))
+                    for name, extra in REPAIR_BONUS.items()
+                }
         states[idx] = state
 
     def _fetch_worker(idx: int) -> tuple[int, Optional[str]]:
         scene = scenes[idx - 1]
-        state = states.setdefault(
-            idx, {"idx": idx, "pos": 0, "tries": {}, "plan": _build_source_plan(scene, provider, aspect_ratio, visual_contract, topic_seed)}
-        )
+        state = states[idx]
         logger.info("[{}/{}] Buscando candidato para Escena #{:03d} (Plano: '{}'): '{}...'", idx, total, idx, scene.shot_type, scene.visual_prompt[:60])
         source = _fetch_next_candidate(state, paths[idx])
         if source is None and state.get("meta") is not None:
-            return idx, "keep"  # sin más candidatos: se conserva el último para revisión humana
+            return idx, "keep"
         if source is None:
             _generate_procedural_fallback_image(idx, scene.visual_prompt, paths[idx], aspect_ratio=aspect_ratio)
         return idx, source
@@ -829,6 +1411,9 @@ def generate_images_for_scenes(
     vision_down = False
     for round_no in range(1, MAX_AUDIT_ROUNDS + 1):
         if to_fetch:
+            for i in to_fetch:
+                if i not in states:
+                    _prepare_retry(i)
             logger.info("Ronda {}/{}: descargando candidatos para {} escena(s)...", round_no, MAX_AUDIT_ROUNDS, len(to_fetch))
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 for future in as_completed([executor.submit(_fetch_worker, i) for i in to_fetch]):
@@ -841,9 +1426,8 @@ def generate_images_for_scenes(
                         entries[idx].update(source=source, credit=states[idx]["meta"], audit="pending", reason="", issues=[])
                         to_audit.add(idx)
 
-        # Duplicados: se conserva la primera aparición y se re-intentan las demás
         retry: set[int] = set()
-        candidates = {i: p for i, p in paths.items() if entries[i]["audit"] != "no_source"}
+        candidates = {i: p for i, p in paths.items() if entries[i]["audit"] not in ("no_source", "graphic")}
         for dup, orig in find_duplicates(candidates).items():
             entries[dup].update(audit="duplicate", reason=f"Duplicado de la escena {orig}", issues=["DUPLICATE"])
             to_audit.discard(dup)
@@ -858,17 +1442,14 @@ def generate_images_for_scenes(
                     entries[i].update(audit="unaudited", reason="Visión no disponible (fail-closed)")
             else:
                 items = [
-                    {"idx": i, "path": paths[i], "narration": scenes[i - 1].narration_text,
-                     "prompt": scenes[i - 1].visual_prompt, "shot_type": scenes[i - 1].shot_type,
-                     "source_kind": SOURCE_KINDS.get(entries[i].get("source") or "", "unknown"),
-                     "source_title": (entries[i].get("credit") or {}).get("title", "") if SOURCE_KINDS.get(entries[i].get("source") or "") == "archive" else ""}
+                    {"idx": i, "path": paths[i],
+                     **image_context(scenes[i - 1], entries[i].get("source"), entries[i].get("credit") or {})}
                     for i in sorted(to_audit)
                 ]
                 verdicts = audit_images_batch(items, era=era, topic=topic_label)
                 if verdicts is not None:
                     verdicts = vote_on_doubtful(items, verdicts, era=era, topic=topic_label)
                 if verdicts is None:
-                    # Sin visión no se audita más, pero se siguen reemplazando duplicados
                     vision_down = True
                     verdicts = {}
                     for i in to_audit:
@@ -879,7 +1460,6 @@ def generate_images_for_scenes(
                         retry.add(i)
         to_audit = set()
 
-        # Solo se re-intentan escenas cuya cascada aún tiene candidatos
         to_fetch = sorted(i for i in retry if i not in states or states[i]["pos"] < len(states[i]["plan"]))
         if not to_fetch:
             break
@@ -894,11 +1474,11 @@ def generate_images_for_scenes(
     save_manifest(target_dir, manifest)
 
     image_paths = [paths[i] for i in range(1, total + 1)]
-    statuses = [e["audit"] for e in entries.values()]
+    statuses = [e["audit"] for e in entries.values() if e["audit"] != "graphic"]
     logger.info(
         "Imágenes listas: {} aprobadas, {} sin aprobar ({}).",
         statuses.count("approved") + statuses.count("disabled"),
-        total - statuses.count("approved") - statuses.count("disabled"),
-        ", ".join(f"#{i}:{e['audit']}" for i, e in sorted(entries.items()) if e["audit"] not in ("approved", "disabled")) or "ninguna",
+        len(statuses) - statuses.count("approved") - statuses.count("disabled"),
+        ", ".join(f"#{i}:{e['audit']}" for i, e in sorted(entries.items()) if e["audit"] not in ("approved", "disabled", "graphic")) or "ninguna",
     )
     return image_paths

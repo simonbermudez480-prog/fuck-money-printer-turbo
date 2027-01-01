@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>El Cronista IA · Escenario 9:16</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23080a0f' stroke='%23e6ba58' stroke-width='3'/></svg>" />
+<style>
+  :root {
+    --bg: #080a0f;
+    --surface: rgba(14, 18, 28, 0.94);
+    --hairline: rgba(212, 168, 72, 0.30);
+    --hairline-soft: rgba(255, 255, 255, 0.09);
+    --gold: #e6ba58;
+    --gold-bright: #ffd166;
+    --gold-dim: rgba(230, 186, 88, 0.16);
+    --ink: #f8fafc;
+    --ink-muted: #cbd5e1;
+    --submuted: #94a3b8;
+    --ok: #22c55e;
+    --ok-bg: rgba(34, 197, 94, 0.20);
+    --crimson: #ef4444;
+    --crimson-bg: rgba(239, 68, 68, 0.20);
+    --cyan: #38bdf8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    max-width: 1080px;
+    max-height: 1920px;
+    margin: 0 auto;
+    background:
+      radial-gradient(circle at 50% 24%, rgba(230, 186, 88, 0.15), transparent 54%),
+      radial-gradient(circle at 80% 72%, rgba(56, 189, 248, 0.08), transparent 46%),
+      linear-gradient(180deg, #07090e 0%, #0b0e17 50%, #06080c 100%);
+    overflow: hidden;
+  }
+
+  @keyframes kbDrift {
+    0% { transform: scale(1.06) translate3d(0px, 0px, 0px); }
+    100% { transform: scale(1.14) translate3d(-14px, -10px, 0px); }
+  }
+
+  .backdrop-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.14;
+    will-change: transform;
+    animation: kbDrift 22s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  #particleCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background:
+      linear-gradient(180deg, rgba(8,10,15,0.92) 0%, rgba(8,10,15,0.26) 16%, rgba(8,10,15,0.38) 74%, rgba(8,10,15,0.96) 100%);
+    pointer-events: none;
+  }
+
+  /* Corazones flotantes ante likes reales */
+  .hearts-layer {
+    position: absolute;
+    right: 68px;
+    bottom: 340px;
+    width: 140px;
+    height: 460px;
+    z-index: 18;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  @keyframes floatHeart {
+    0% { transform: translateY(0) scale(0.75); opacity: 0; }
+    15% { opacity: 0.95; }
+    100% { transform: translateY(-420px) scale(1.2); opacity: 0; }
+  }
+
+  .heart-mote {
+    position: absolute;
+    bottom: 0;
+    font-size: 30px;
+    animation: floatHeart 2.2s ease-out forwards;
+  }
+
+  /* Zona segura TikTok: 0..215px libre arriba y 0..295px libre abajo */
+  .safe-frame {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    padding: 218px 54px 298px 54px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .hud-top { display: flex; flex-direction: column; gap: 10px; }
+
+  .status-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pill-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(16, 20, 30, 0.92);
+    border: 1px solid var(--hairline);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+  }
+
+  .dot-live {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 12px #ef4444;
+    animation: pulse-dot 1.2s infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.38); opacity: 0.55; }
+  }
+
+  .clock-timer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(16, 20, 30, 0.92);
+    border: 1px solid var(--hairline);
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .clock-sub { color: var(--submuted); font-size: 17px; }
+
+  .goal-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: 10px 16px;
+  }
+
+  .goal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 7px;
+  }
+
+  .goal-title { color: var(--gold-bright); }
+  .goal-count { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .goal-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+  }
+
+  .goal-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #c98a2c, #ffd166);
+    box-shadow: 0 0 14px rgba(255, 209, 102, 0.45);
+    transition: width 0.45s ease;
+  }
+
+  /* Avatar animado con respiración + parpadeo + halo de voz */
+  .hero-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    position: relative;
+  }
+
+  @keyframes avatarFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .avatar-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    animation: avatarFloat 4.2s ease-in-out infinite;
+  }
+
+  .avatar-halo {
+    position: relative;
+    width: 226px;
+    height: 226px;
+    border-radius: 50%;
+    padding: 6px;
+    background: conic-gradient(from 0deg, #ffd166, #8f611b, #ffd166);
+    box-shadow: 0 0 22px rgba(255, 209, 102, 0.28);
+    will-change: transform;
+  }
+
+  .avatar-ring-outer {
+    position: absolute;
+    inset: -11px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 209, 102, 0.45);
+    opacity: 0.22;
+    will-change: transform, opacity;
+    pointer-events: none;
+  }
+
+  @keyframes eyeBlink {
+    0%, 92%, 100% { opacity: 0; }
+    95%, 97% { opacity: 0.18; }
+  }
+
+  .avatar-blink-veil {
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 44%, #0d1017 0%, transparent 44%);
+    animation: eyeBlink 4.6s infinite;
+    pointer-events: none;
+  }
+
+  .avatar-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    background: #0d1017;
+  }
+
+  .voice-eq {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 5px;
+    height: 24px;
+    padding: 2px 14px;
+    background: rgba(16, 20, 30, 0.94);
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+  }
+
+  .eq-bar {
+    width: 5px;
+    height: 20px;
+    border-radius: 4px;
+    background: var(--gold-bright);
+    transform-origin: bottom;
+    transform: scaleY(0.25);
+    will-change: transform;
+  }
+
+  .gesture-badge {
+    position: absolute;
+    top: -4px;
+    right: -14px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: rgba(16, 20, 30, 0.96);
+    border: 1px solid var(--gold);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  }
+
+  .join-chip {
+    position: absolute;
+    bottom: -34px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    color: #bae6fd;
+    font-size: 17px;
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    pointer-events: none;
+  }
+  .join-chip.show { opacity: 1; }
+
+  .context-frame {
+    width: 214px;
+    height: 256px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow: hidden;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+  }
+
+  .context-photo {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    border-radius: 12px;
+    object-fit: cover;
+    background: #0d111a;
+    transition: filter 0.6s ease;
+  }
+
+  .context-cap {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--gold);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 4px;
+  }
+
+  /* Arena central (5 modos) */
+  .arena-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 22px;
+    padding: 22px 24px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.58);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .era-tag {
+    align-self: flex-start;
+    padding: 5px 15px;
+    border-radius: 8px;
+    background: var(--gold-dim);
+    border: 1px solid var(--hairline);
+    color: var(--gold-bright);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .question-text {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 35px;
+    line-height: 1.24;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .options-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .option-row {
+    position: relative;
+    border-radius: 15px;
+    border: 1px solid var(--hairline-soft);
+    background: rgba(255, 255, 255, 0.04);
+    padding: 14px 18px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .option-row.correct { border-color: var(--ok); background: var(--ok-bg); box-shadow: 0 0 22px rgba(34, 197, 94, 0.25); }
+  .option-row.dim { opacity: 0.56; }
+
+  .option-bar {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(230, 186, 88, 0.24), rgba(230, 186, 88, 0.07));
+    transition: width 0.35s ease;
+    pointer-events: none;
+  }
+  .option-row.correct .option-bar { background: linear-gradient(90deg, rgba(34, 197, 94, 0.34), rgba(34, 197, 94, 0.1)); }
+
+  .option-main {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 28px;
+    font-weight: 700;
+  }
+
+  .opt-key {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--gold-dim);
+    border: 1px solid var(--hairline);
+    color: var(--gold-bright);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 900;
+    flex-shrink: 0;
+  }
+  .option-row.correct .opt-key { background: var(--ok); color: #052e16; border-color: var(--ok); }
+
+  .opt-votes {
+    position: relative;
+    z-index: 1;
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .winner-pill {
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.5);
+    color: #bbf7d0;
+    font-size: 22px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* Mito o Verdad */
+  .myth-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .myth-box {
+    border-radius: 16px;
+    padding: 16px;
+    text-align: center;
+    border: 1px solid var(--hairline-soft);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .myth-box.yes { border-color: rgba(34, 197, 94, 0.45); }
+  .myth-box.no { border-color: rgba(239, 68, 68, 0.45); }
+  .myth-box.win { background: var(--ok-bg); border-color: var(--ok); box-shadow: 0 0 24px rgba(34,197,94,0.3); }
+  .myth-box.dim { opacity: 0.48; }
+  .myth-cmd { font-size: 25px; font-weight: 900; }
+  .myth-box.yes .myth-cmd { color: #86efac; }
+  .myth-box.no .myth-cmd { color: #fca5a5; }
+  .myth-sub { font-size: 20px; color: var(--ink-muted); margin-top: 6px; font-weight: 700; }
+
+  /* Adivina el Personaje */
+  .clues-list { display: flex; flex-direction: column; gap: 10px; }
+  .clue-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--hairline);
+    font-size: 25px;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .clue-row.locked { opacity: 0.45; border-style: dashed; color: var(--submuted); }
+  .clue-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--gold-dim);
+    color: var(--gold-bright);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 900;
+    flex-shrink: 0;
+  }
+
+  /* Duelo UI */
+  .duel-sides { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; }
+  .duel-box { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hairline-soft); border-radius: 16px; padding: 16px 14px; text-align: center; }
+  .duel-box.a { border-color: rgba(255, 209, 102, 0.45); }
+  .duel-box.b { border-color: rgba(56, 189, 248, 0.45); }
+  .duel-cmd { font-size: 19px; font-weight: 800; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .duel-box.a .duel-cmd { color: var(--gold-bright); }
+  .duel-box.b .duel-cmd { color: var(--cyan); }
+  .duel-name { font-family: Georgia, serif; font-size: 29px; font-weight: 700; color: var(--ink); }
+  .duel-score { margin-top: 6px; font-size: 22px; font-weight: 800; color: var(--ink-muted); }
+  .vs-badge {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: linear-gradient(135deg, #d97706, #ffd166);
+    color: #111520; font-size: 24px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tug-track { width: 100%; height: 24px; border-radius: 999px; background: rgba(56, 189, 248, 0.35); overflow: hidden; display: flex; border: 1px solid rgba(255,255,255,0.16); }
+  .tug-a { height: 100%; width: 50%; background: linear-gradient(90deg, #b45309, #ffd166); transition: width 0.4s ease; }
+  .tug-labels { display: flex; justify-content: space-between; font-size: 21px; font-weight: 800; }
+  .duel-tagline { font-size: 20px; color: var(--ink-muted); text-align: center; }
+
+  .oracle-summary { font-size: 28px; line-height: 1.35; color: var(--ink-muted); }
+
+  .fact-banner {
+    background: rgba(230, 186, 88, 0.14);
+    border-left: 5px solid var(--gold-bright);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 20px;
+    line-height: 1.32;
+    color: var(--ink);
+  }
+  .fact-banner strong { color: var(--gold-bright); }
+
+  /* Zona inferior: Chat en pantalla + Subtítulos + Ranking */
+  .hud-bottom { display: flex; flex-direction: column; gap: 10px; }
+
+  .stage-chat-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-height: 36px;
+  }
+
+  .chat-chip {
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(16, 20, 30, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    max-width: 460px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-chip strong { color: var(--gold-bright); }
+  .chat-chip.gift { border-color: var(--gold); background: rgba(146, 64, 14, 0.35); color: #fef3c7; }
+
+  .subtitle-pill {
+    min-height: 74px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px 22px;
+    border-radius: 16px;
+    background: rgba(8, 10, 15, 0.92);
+    border: 1px solid var(--hairline);
+    font-size: 29px;
+    font-weight: 700;
+    line-height: 1.24;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .leaderboard-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--hairline-soft);
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .lb-accent { color: var(--gold-bright); }
+
+  /* Alerta animada de regalo debajo de Meta */
+  .gift-toast {
+    position: absolute;
+    top: 368px;
+    left: 50%;
+    transform: translate(-50%, -18px) scale(0.92);
+    opacity: 0;
+    z-index: 20;
+    width: 880px;
+    padding: 18px 26px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, rgba(146, 64, 14, 0.96), rgba(30, 27, 75, 0.96));
+    border: 2px solid var(--gold-bright);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+    text-align: center;
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .gift-toast.epic { background: linear-gradient(135deg, rgba(153, 27, 27, 0.97), rgba(180, 83, 9, 0.97)); border-width: 3px; }
+  .gift-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .gift-toast-title { font-size: 32px; font-weight: 900; color: var(--gold-bright); }
+  .gift-toast-sub { margin-top: 4px; font-size: 23px; font-weight: 700; color: #ffffff; }
+
+  .hidden { display: none !important; }
+
+  body.lite-mode .backdrop-img,
+  body.lite-mode .avatar-stage,
+  body.lite-mode .avatar-blink-veil,
+  body.lite-mode .dot-live {
+    animation: none !important;
+  }
+  body.lite-mode #particleCanvas {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stageRoot">
+  <img id="backdropImg" class="backdrop-img hidden" alt="" />
+  <canvas id="particleCanvas" width="360" height="640"></canvas>
+  <div class="vignette"></div>
+  <div class="hearts-layer" id="heartsLayer"></div>
+
+  <div class="gift-toast" id="giftToast">
+    <div class="gift-toast-title" id="giftToastTitle">🎁 ¡REGALO RECIBIDO!</div>
+    <div class="gift-toast-sub" id="giftToastSub"></div>
+  </div>
+
+  <div class="safe-frame">
+    <!-- TOP HUD -->
+    <div class="hud-top">
+      <div class="status-strip">
+        <div class="pill-live">
+          <span class="dot-live"></span>
+          <span id="modeBadge">TRIVIA HISTÓRICA · EN VIVO</span>
+        </div>
+        <div class="clock-timer-pill">
+          <span class="clock-sub" id="liveClock">14:00:00</span>
+          <span id="timerPill">⏳ 35s</span>
+        </div>
+      </div>
+
+      <div class="goal-card">
+        <div class="goal-head">
+          <span class="goal-title" id="goalLabel">🎯 Especial: El Secreto Prohibido</span>
+          <span class="goal-count" id="goalCount">0 / 100 💎</span>
+        </div>
+        <div class="goal-track">
+          <div class="goal-fill" id="goalFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AVATAR + IMAGEN HISTÓRICA -->
+    <div class="hero-row">
+      <div class="avatar-stage">
+        <div class="avatar-halo" id="avatarHalo">
+          <div class="avatar-ring-outer" id="avatarRingOuter"></div>
+          <img class="avatar-img" src="/static/avatar_host.png" alt="El Cronista IA" />
+          <div class="avatar-blink-veil"></div>
+          <div class="gesture-badge" id="gestureBadge">🎙️ El Cronista IA</div>
+        </div>
+        <div class="voice-eq" id="voiceEq">
+          <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+          <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+          <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+          <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+        </div>
+        <div class="join-chip" id="joinChip">👋 ¡Bienvenido!</div>
+      </div>
+
+      <div class="context-frame hidden" id="contextFrame">
+        <img class="context-photo" id="contextPhoto" alt="Archivo histórico" />
+        <div class="context-cap" id="contextCap">Archivo Histórico</div>
+      </div>
+    </div>
+
+    <!-- ARENA INTERACTIVA (5 MODOS) -->
+    <div class="arena-card">
+      <!-- 1. TRIVIA -->
+      <div id="triviaView">
+        <div class="era-tag" id="triviaEra">HISTORIA EN VIVO</div>
+        <div class="question-text" id="triviaQuestion" style="margin-top: 10px;">Cargando pregunta...</div>
+        <div class="options-list" id="triviaOptions" style="margin-top: 14px;"></div>
+        <div class="winner-pill hidden" id="triviaWinner" style="margin-top: 12px;"></div>
+      </div>
+
+      <!-- 2. MITO O VERDAD -->
+      <div id="mythView" class="hidden">
+        <div class="era-tag" id="mythEra">¿MITO O VERDAD?</div>
+        <div class="question-text" id="mythStatement" style="margin-top: 10px;">Cargando afirmación...</div>
+        <div class="myth-grid" style="margin-top: 16px;">
+          <div class="myth-box yes" id="mythBoxTrue">
+            <div class="myth-cmd">✅ SÍ · VERDAD</div>
+            <div class="myth-sub" id="mythVotesTrue">0 votos (50%)</div>
+          </div>
+          <div class="myth-box no" id="mythBoxFalse">
+            <div class="myth-cmd">❌ NO · MITO</div>
+            <div class="myth-sub" id="mythVotesFalse">0 votos (50%)</div>
+          </div>
+        </div>
+        <div class="winner-pill hidden" id="mythWinner" style="margin-top: 12px;"></div>
+      </div>
+
+      <!-- 3. ADIVINA EL PERSONAJE -->
+      <div id="guessView" class="hidden">
+        <div class="era-tag" id="guessEra">🕵️ ADIVINA EL PERSONAJE</div>
+        <div class="question-text" id="guessHeadline" style="margin-top: 8px;">¿De quién estamos hablando?</div>
+        <div class="clues-list" id="cluesList" style="margin-top: 12px;"></div>
+        <div class="winner-pill hidden" id="guessWinner" style="margin-top: 12px;"></div>
+      </div>
+
+      <!-- 4. DUELO -->
+      <div id="duelView" class="hidden">
+        <div class="era-tag" id="duelTitle">DUELO HISTÓRICO</div>
+        <div class="duel-sides" style="margin-top: 12px;">
+          <div class="duel-box a">
+            <div class="duel-cmd">COMENTA 1</div>
+            <div class="duel-name" id="duelSideA">Lado A</div>
+            <div class="duel-score" id="duelScoreA">0 pts</div>
+          </div>
+          <div class="vs-badge">VS</div>
+          <div class="duel-box b">
+            <div class="duel-cmd">COMENTA 2</div>
+            <div class="duel-name" id="duelSideB">Lado B</div>
+            <div class="duel-score" id="duelScoreB">0 pts</div>
+          </div>
+        </div>
+        <div class="tug-labels" style="margin-top: 12px;">
+          <span style="color: var(--gold-bright);" id="duelPctA">50%</span>
+          <span style="color: var(--cyan);" id="duelPctB">50%</span>
+        </div>
+        <div class="tug-track" style="margin-top: 6px;">
+          <div class="tug-a" id="duelFillA"></div>
+        </div>
+        <div class="duel-tagline" id="duelTagline" style="margin-top: 10px;"></div>
+      </div>
+
+      <!-- 5. ORÁCULO -->
+      <div id="oracleView" class="hidden">
+        <div class="era-tag" id="oracleHeader">🔮 ORÁCULO HISTÓRICO</div>
+        <div class="question-text" id="oracleTopic" style="margin-top: 10px;">Tema</div>
+        <div class="oracle-summary" id="oracleSummary" style="margin-top: 10px;"></div>
+      </div>
+
+      <div class="fact-banner hidden" id="factBanner"></div>
+    </div>
+
+    <!-- BOTTOM OVERLAYS -->
+    <div class="hud-bottom">
+      <div class="stage-chat-strip" id="stageChatStrip"></div>
+      <div class="subtitle-pill" id="subtitlePill">
+        Comenta A, B o C para jugar · Pide cualquier historia con !tema &lt;personaje&gt;
+      </div>
+      <div class="leaderboard-bar">
+        <div><span class="lb-accent">🏆 Sabios:</span> <span id="topPlayers">Comenta para sumar</span></div>
+        <div><span class="lb-accent">💎 Top:</span> <span id="topGifters">Envía una 🌹</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const GESTURE_LABELS = {
+    wave: "👋 Saludando",
+    celebrate: "🎉 ¡Celebrando!",
+    surprised: "😲 ¡Asombrado!",
+    thinking: "🤔 Analizando",
+    laugh: "😄 Con humor",
+    dramatic: "⚡ Dato épico",
+    salute: "🫡 Honor patrio",
+  };
+
+  // Reloj real en vivo (evita apariencia pregrabada)
+  function updateClock() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    document.getElementById("liveClock").textContent = `${hh}:${mm}:${ss}`;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  const forceLite = new URLSearchParams(location.search).get("lite") === "1";
+  let isLiteMode = forceLite;
+  if (isLiteMode) document.body.classList.add("lite-mode");
+
+  // Partículas ambientales ligeras (canvas 360x640 limitado a 20 fps)
+  const canvas = document.getElementById("particleCanvas");
+  const ctx2d = canvas.getContext("2d");
+  const motes = Array.from({ length: 16 }, () => ({
+    x: Math.random() * 360,
+    y: Math.random() * 640,
+    r: 0.8 + Math.random() * 1.4,
+    vy: -0.35 - Math.random() * 0.55,
+    vx: (Math.random() - 0.5) * 0.35,
+    a: 0.14 + Math.random() * 0.30,
+  }));
+
+  // Motor Web Audio SOLO SALIDA (nunca usa micrófono)
+  let audioCtx = null;
+  let masterGain = null;
+  let analyser = null;
+  let musicAudio = null;
+  let nextPlayTime = 0;
+  let voiceFadeTimer = null;
+  let currentTranscript = "";
+  let transcriptClearTimer = null;
+  let targetMusicVol = 0.22;
+  let isAiSpeaking = false;
+  const clipQueue = [];
+  let activeClipSource = null;
+
+  const eqBars = Array.from(document.querySelectorAll("#voiceEq .eq-bar"));
+  const avatarHalo = document.getElementById("avatarHalo");
+  const avatarRing = document.getElementById("avatarRingOuter");
+  const eqWeights = [0.42, 0.65, 0.85, 1.0, 0.92, 0.78, 0.78, 0.92, 1.0, 0.85, 0.65, 0.42];
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC({ sampleRate: 24000 });
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 1.0;
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+
+      musicAudio = new Audio("/assets/music/epic_history.wav");
+      musicAudio.loop = true;
+      musicAudio.volume = targetMusicVol;
+      musicAudio.play().catch(() => {});
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  }
+  window.addEventListener("pointerdown", ensureAudio, { passive: true });
+  setTimeout(ensureAudio, 400);
+
+  function setVoiceVisual(level) {
+    const clamped = Math.max(0, Math.min(1, level));
+    if (avatarHalo) avatarHalo.style.transform = `scale(${(1 + 0.05 * clamped).toFixed(3)})`;
+    if (avatarRing) {
+      avatarRing.style.opacity = (0.18 + 0.68 * clamped).toFixed(2);
+      avatarRing.style.transform = `scale(${(1 + 0.09 * clamped).toFixed(3)})`;
+    }
+    for (let idx = 0; idx < eqBars.length; idx++) {
+      const scale = Math.max(0.22, Math.min(1.05, 0.22 + clamped * 0.83 * (eqWeights[idx] || 0.6)));
+      eqBars[idx].style.transform = `scaleY(${scale.toFixed(2)})`;
+    }
+  }
+
+  function drainClipQueue() {
+    if (activeClipSource || clipQueue.length === 0 || !audioCtx) return;
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    const audioBuf = clipQueue.shift();
+    const src = audioCtx.createBufferSource();
+    src.buffer = audioBuf;
+    src.connect(masterGain);
+    activeClipSource = src;
+    isAiSpeaking = true;
+    if (musicAudio) musicAudio.volume = targetMusicVol * 0.30;
+    clearTimeout(voiceFadeTimer);
+    src.onended = () => {
+      if (activeClipSource === src) activeClipSource = null;
+      if (clipQueue.length > 0) {
+        drainClipQueue();
+      } else {
+        isAiSpeaking = false;
+        if (musicAudio) musicAudio.volume = targetMusicVol;
+        setVoiceVisual(0);
+      }
+    };
+    src.start();
+  }
+
+  function playAudioClip(b64, _mime) {
+    ensureAudio();
+    if (!audioCtx) return;
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      audioCtx.decodeAudioData(bytes.buffer.slice(0))
+        .then((decoded) => {
+          clipQueue.push(decoded);
+          drainClipQueue();
+        })
+        .catch(() => {
+          if (!activeClipSource && clipQueue.length === 0) {
+            isAiSpeaking = false;
+            if (musicAudio) musicAudio.volume = targetMusicVol;
+            setVoiceVisual(0);
+          }
+        });
+    } catch (_) {}
+  }
+
+  function playPcmChunk(b64, sampleRate, rms) {
+    ensureAudio();
+    if (!audioCtx || audioCtx.state === "suspended") {
+      setVoiceVisual(rms || 0.45);
+      clearTimeout(voiceFadeTimer);
+      voiceFadeTimer = setTimeout(() => setVoiceVisual(0), 220);
+      return;
+    }
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const int16 = new Int16Array(bytes.buffer);
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
+
+    const buf = audioCtx.createBuffer(1, float32.length, sampleRate || 24000);
+    buf.getChannelData(0).set(float32);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(masterGain);
+
+    const now = audioCtx.currentTime;
+    if (nextPlayTime < now) nextPlayTime = now + 0.15;
+    src.start(nextPlayTime);
+    nextPlayTime += buf.duration;
+
+    isAiSpeaking = true;
+    if (musicAudio) musicAudio.volume = targetMusicVol * 0.30;
+    clearTimeout(voiceFadeTimer);
+    voiceFadeTimer = setTimeout(() => {
+      isAiSpeaking = false;
+      if (musicAudio) musicAudio.volume = targetMusicVol;
+      setVoiceVisual(0);
+    }, Math.max(250, (nextPlayTime - audioCtx.currentTime) * 1000 + 180));
+  }
+
+  const freqBuf = new Uint8Array(64);
+  let lastDrawTs = 0;
+  function animLoop(ts) {
+    requestAnimationFrame(animLoop);
+    if (document.hidden || (ts - lastDrawTs) < 48) return;
+    lastDrawTs = ts;
+
+    if (!isLiteMode) {
+      ctx2d.clearRect(0, 0, 360, 640);
+      for (const m of motes) {
+        m.y += m.vy;
+        m.x += m.vx;
+        if (m.y < 60) { m.y = 590; m.x = Math.random() * 360; }
+        if (m.x < 0) m.x = 360;
+        if (m.x > 360) m.x = 0;
+        ctx2d.fillStyle = `rgba(255, 209, 102, ${m.a})`;
+        ctx2d.beginPath();
+        ctx2d.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx2d.fill();
+      }
+    }
+    if (analyser && isAiSpeaking) {
+      analyser.getByteFrequencyData(freqBuf);
+      let sum = 0;
+      for (let i = 0; i < 18; i++) sum += freqBuf[i];
+      setVoiceVisual(Math.min(1, (sum / (18 * 255)) * 2.2));
+    }
+  }
+  requestAnimationFrame(animLoop);
+
+  function spawnHearts(n) {
+    const layer = document.getElementById("heartsLayer");
+    const icons = ["❤️", "✨", "💛", "🔥"];
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("span");
+      sp.className = "heart-mote";
+      sp.textContent = icons[i % icons.length];
+      sp.style.left = `${10 + Math.random() * 95}px`;
+      sp.style.animationDelay = `${(i * 0.12).toFixed(2)}s`;
+      layer.appendChild(sp);
+      setTimeout(() => sp.remove(), 2500);
+    }
+  }
+
+  let joinTimer = null;
+  function showJoin(username) {
+    const el = document.getElementById("joinChip");
+    el.textContent = `👋 ¡Bienvenido @${username}!`;
+    el.classList.add("show");
+    clearTimeout(joinTimer);
+    joinTimer = setTimeout(() => el.classList.remove("show"), 4500);
+  }
+
+  function playChime(sound) {
+    ensureAudio();
+    if (!audioCtx || audioCtx.state !== "running") return;
+    const now = audioCtx.currentTime;
+    const freqs = sound === "gift_epic" ? [523.25, 659.25, 783.99, 1046.5]
+                : sound === "gift_small" ? [587.33, 880.0]
+                : sound === "reveal" ? [440, 554.37, 659.25]
+                : [493.88, 659.25];
+    freqs.forEach((f, idx) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0.001, now + idx * 0.08);
+      g.gain.exponentialRampToValueAtTime(0.11, now + idx * 0.08 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.28);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.3);
+    });
+  }
+
+  let giftToastTimer = null;
+  function showGiftAlert(alertData) {
+    const toast = document.getElementById("giftToast");
+    toast.className = "gift-toast show" + (alertData.tier === "epic" ? " epic" : "");
+    document.getElementById("giftToastTitle").textContent =
+      `🎁 ¡@${alertData.username} envió ${alertData.gift_name} x${alertData.count}!`;
+    const extra = [
+      `${alertData.diamonds} 💎`,
+      alertData.boost_note || "",
+      alertData.goal_completed ? "✨ ¡META CUMPLIDA!" : "",
+    ].filter(Boolean).join(" · ");
+    document.getElementById("giftToastSub").textContent = extra;
+    clearTimeout(giftToastTimer);
+    giftToastTimer = setTimeout(() => toast.classList.remove("show"), 4600);
+  }
+
+  function renderState(st) {
+    isLiteMode = forceLite || !!st.low_power_mode;
+    document.body.classList.toggle("lite-mode", isLiteMode);
+    targetMusicVol = typeof st.music_volume === "number" ? st.music_volume : 0.22;
+    if (musicAudio && !isAiSpeaking) musicAudio.volume = targetMusicVol;
+
+    const modeNames = {
+      trivia: "TRIVIA HISTÓRICA · EN VIVO",
+      myth: "¿MITO O VERDAD? · EN VIVO",
+      guess: "ADIVINA EL PERSONAJE · EN VIVO",
+      duel: "DUELO HISTÓRICO · EN VIVO",
+      oracle: "ORÁCULO HISTÓRICO · EN VIVO",
+    };
+    document.getElementById("modeBadge").textContent = modeNames[st.mode] || "EL CRONISTA IA";
+    document.getElementById("timerPill").textContent = `⏳ ${st.time_left ?? 0}s`;
+
+    const g = st.gift_goal || { label: "Meta de Regalos", current: 0, target: 100 };
+    document.getElementById("goalLabel").textContent = `🎯 ${g.label}`;
+    document.getElementById("goalCount").textContent = `${g.current} / ${g.target} 💎`;
+    document.getElementById("goalFill").style.width = `${Math.min(100, Math.round((g.current / Math.max(1, g.target)) * 100))}%`;
+
+    document.getElementById("gestureBadge").textContent = GESTURE_LABELS[st.current_gesture || "thinking"] || "🎙️ El Cronista IA";
+
+    // Imagen de contexto + desenfoque progresivo en modo Guess
+    const bgImg = document.getElementById("backdropImg");
+    const ctxFrame = document.getElementById("contextFrame");
+    const ctxPhoto = document.getElementById("contextPhoto");
+    const ctxCap = document.getElementById("contextCap");
+    if (st.card_image_url) {
+      if (bgImg.getAttribute("src") !== st.card_image_url) bgImg.src = st.card_image_url;
+      bgImg.classList.remove("hidden");
+      if (ctxPhoto.getAttribute("src") !== st.card_image_url) ctxPhoto.src = st.card_image_url;
+      ctxFrame.classList.remove("hidden");
+      if (st.mode === "guess" && st.guess) {
+        const blurPx = st.guess.revealed ? 0 : (st.guess.clue_stage === 1 ? 16 : st.guess.clue_stage === 2 ? 7 : 2);
+        ctxPhoto.style.filter = `blur(${blurPx}px)`;
+        ctxCap.textContent = st.guess.revealed ? st.guess.answer : `Identidad Secreta (${st.guess.clue_stage}/3)`;
+      } else {
+        ctxPhoto.style.filter = "none";
+        ctxCap.textContent =
+          st.mode === "trivia" && st.trivia ? st.trivia.topic
+          : st.mode === "myth" && st.myth ? st.myth.topic
+          : st.mode === "duel" && st.duel ? st.duel.title.slice(0, 26)
+          : st.oracle ? st.oracle.topic : "Archivo Histórico";
+      }
+    } else {
+      bgImg.classList.add("hidden");
+      ctxFrame.classList.add("hidden");
+    }
+
+    // Vistas
+    ["triviaView", "mythView", "guessView", "duelView", "oracleView"].forEach((id) => {
+      document.getElementById(id).classList.add("hidden");
+    });
+
+    if (st.mode === "trivia" && st.trivia) {
+      document.getElementById("triviaView").classList.remove("hidden");
+      const t = st.trivia;
+      document.getElementById("triviaEra").textContent = t.era || t.topic;
+      document.getElementById("triviaQuestion").textContent = t.question;
+      const listEl = document.getElementById("triviaOptions");
+      listEl.textContent = "";
+      const total = Math.max(1, t.total_votes || 0);
+      for (const key of ["A", "B", "C"]) {
+        const votes = (t.votes && t.votes[key]) || 0;
+        const pct = t.total_votes ? Math.round((votes / total) * 100) : 0;
+        const row = document.createElement("div");
+        row.className = "option-row" + (t.revealed ? (key === t.correct ? " correct" : " dim") : "");
+        const bar = document.createElement("div");
+        bar.className = "option-bar";
+        bar.style.width = `${pct}%`;
+        const main = document.createElement("div");
+        main.className = "option-main";
+        const kSpan = document.createElement("span");
+        kSpan.className = "opt-key";
+        kSpan.textContent = key;
+        const lSpan = document.createElement("span");
+        lSpan.textContent = t.options[key];
+        main.append(kSpan, lSpan);
+        const vSpan = document.createElement("div");
+        vSpan.className = "opt-votes";
+        vSpan.textContent = `${votes} (${pct}%)`;
+        row.append(bar, main, vSpan);
+        listEl.appendChild(row);
+      }
+      const winEl = document.getElementById("triviaWinner");
+      winEl.classList.toggle("hidden", !(t.revealed && t.winner_summary));
+      if (t.revealed && t.winner_summary) winEl.textContent = "🏆 " + t.winner_summary;
+    }
+
+    if (st.mode === "myth" && st.myth) {
+      document.getElementById("mythView").classList.remove("hidden");
+      const m = st.myth;
+      document.getElementById("mythEra").textContent = `¿MITO O VERDAD? · ${m.era}`;
+      document.getElementById("mythStatement").textContent = m.statement;
+      document.getElementById("mythVotesTrue").textContent = `${m.votes.VERDAD} votos (${m.pct_true}%)`;
+      document.getElementById("mythVotesFalse").textContent = `${m.votes.MITO} votos (${m.pct_myth}%)`;
+      const bT = document.getElementById("mythBoxTrue");
+      const bF = document.getElementById("mythBoxFalse");
+      bT.className = "myth-box yes" + (m.revealed ? (m.correct === "VERDAD" ? " win" : " dim") : "");
+      bF.className = "myth-box no" + (m.revealed ? (m.correct === "MITO" ? " win" : " dim") : "");
+      const mWin = document.getElementById("mythWinner");
+      mWin.classList.toggle("hidden", !(m.revealed && m.winner_summary));
+      if (m.revealed && m.winner_summary) mWin.textContent = "🏆 " + m.winner_summary;
+    }
+
+    if (st.mode === "guess" && st.guess) {
+      document.getElementById("guessView").classList.remove("hidden");
+      const gData = st.guess;
+      document.getElementById("guessEra").textContent = `🕵️ ADIVINA EL PERSONAJE · ${gData.era}`;
+      document.getElementById("guessHeadline").textContent = gData.revealed
+        ? `¡Es ${gData.answer}!`
+        : `Escribe el nombre en el chat (Pista ${gData.clue_stage}/3)`;
+      const cList = document.getElementById("cluesList");
+      cList.textContent = "";
+      for (let i = 0; i < 3; i++) {
+        const clue = gData.clues[i];
+        const row = document.createElement("div");
+        row.className = "clue-row" + (clue ? "" : " locked");
+        const num = document.createElement("span");
+        num.className = "clue-num";
+        num.textContent = String(i + 1);
+        const txt = document.createElement("span");
+        txt.textContent = clue || "🔒 Siguiente pista se desbloquea en segundos...";
+        row.append(num, txt);
+        cList.appendChild(row);
+      }
+      const gWin = document.getElementById("guessWinner");
+      gWin.classList.toggle("hidden", !(gData.revealed && gData.winner_summary));
+      if (gData.revealed && gData.winner_summary) gWin.textContent = "🏆 " + gData.winner_summary;
+    }
+
+    if (st.mode === "duel" && st.duel) {
+      document.getElementById("duelView").classList.remove("hidden");
+      const d = st.duel;
+      document.getElementById("duelTitle").textContent = d.title;
+      document.getElementById("duelSideA").textContent = d.side_a;
+      document.getElementById("duelSideB").textContent = d.side_b;
+      document.getElementById("duelScoreA").textContent = `${d.votes_a} pts`;
+      document.getElementById("duelScoreB").textContent = `${d.votes_b} pts`;
+      document.getElementById("duelPctA").textContent = `${d.side_a} · ${d.pct_a}%`;
+      document.getElementById("duelPctB").textContent = `${d.side_b} · ${d.pct_b}%`;
+      document.getElementById("duelFillA").style.width = `${d.pct_a}%`;
+      document.getElementById("duelTagline").textContent = d.tagline || "";
+    }
+
+    if (st.mode === "oracle" && st.oracle) {
+      document.getElementById("oracleView").classList.remove("hidden");
+      document.getElementById("oracleHeader").textContent = `🔮 ORÁCULO · PEDIDO POR @${st.oracle.username}`;
+      document.getElementById("oracleTopic").textContent = st.oracle.topic;
+      document.getElementById("oracleSummary").textContent = st.oracle.summary;
+    }
+
+    const fb = document.getElementById("factBanner");
+    if (st.fact_banner && st.fact_banner.fact) {
+      fb.textContent = "";
+      const strong = document.createElement("strong");
+      strong.textContent = `📜 ${st.fact_banner.headline}: `;
+      fb.append(strong, document.createTextNode(st.fact_banner.fact));
+      fb.classList.remove("hidden");
+    } else {
+      fb.classList.add("hidden");
+    }
+
+    // Chat en vivo en pantalla
+    const chatStrip = document.getElementById("stageChatStrip");
+    chatStrip.textContent = "";
+    (st.stage_chat || []).slice(-3).forEach((c) => {
+      const chip = document.createElement("div");
+      chip.className = "chat-chip " + (c.tag === "gift" ? "gift" : "");
+      const u = document.createElement("strong");
+      u.textContent = `@${c.username} `;
+      chip.append(u, document.createTextNode(c.text));
+      chatStrip.appendChild(chip);
+    });
+
+    if (!currentTranscript && !isAiSpeaking) {
+      const idleCtas = {
+        trivia: "Comenta A, B o C para jugar · Pide historia con !tema <personaje>",
+        myth: "¿Es VERDAD o MITO? Comenta SÍ o NO ahora mismo",
+        guess: "🕵️ ¿Quién es? Escribe el nombre en el chat para ganar +50 pts",
+        duel: "Comenta 1 o 2 para apoyar a tu bando · Cada regalo suma x10 puntos",
+        oracle: "Consulta el Oráculo Histórico · Escribe !tema seguido de cualquier historia",
+      };
+      document.getElementById("subtitlePill").textContent = idleCtas[st.mode] || idleCtas.trivia;
+    }
+
+    const playersTxt = (st.top_players || []).slice(0, 2).map((p) => `@${p.user} (${p.points})`).join(" · ");
+    const giftersTxt = (st.top_gifters || []).slice(0, 2).map((p) => `@${p.user} (${p.diamonds}💎)`).join(" · ");
+    document.getElementById("topPlayers").textContent = playersTxt || "Comenta para sumar";
+    document.getElementById("topGifters").textContent = giftersTxt || "Envía una 🌹";
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws/stage`);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "state") renderState(msg.data);
+      else if (msg.type === "audio_clip") playAudioClip(msg.audio_b64, msg.mime);
+      else if (msg.type === "audio_chunk") playPcmChunk(msg.pcm_b64, msg.sample_rate, msg.rms);
+      else if (msg.type === "clear_audio") {
+        clipQueue.length = 0;
+        if (activeClipSource) {
+          try { activeClipSource.onended = null; activeClipSource.stop(); } catch (_) {}
+          activeClipSource = null;
+        }
+        nextPlayTime = 0;
+        isAiSpeaking = false;
+        if (musicAudio) musicAudio.volume = targetMusicVol;
+        setVoiceVisual(0);
+      }
+      else if (msg.type === "gesture") document.getElementById("gestureBadge").textContent = GESTURE_LABELS[msg.gesture] || "🎙️ El Cronista IA";
+      else if (msg.type === "gift_alert") showGiftAlert(msg.data);
+      else if (msg.type === "join_banner") showJoin(msg.username);
+      else if (msg.type === "like_burst") spawnHearts(msg.count || 4);
+      else if (msg.type === "sfx") playChime(msg.sound);
+      else if (msg.type === "transcript") {
+        clearTimeout(transcriptClearTimer);
+        if (msg.text) {
+          currentTranscript = msg.text.slice(-145);
+          document.getElementById("subtitlePill").textContent = currentTranscript;
+        }
+        if (msg.final) {
+          transcriptClearTimer = setTimeout(() => { currentTranscript = ""; }, 4500);
+        }
+      }
+    };
+    ws.onclose = () => setTimeout(connectWs, 1500);
+  }
+  connectWs();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Ruta B · Documental Espacial Obsidian &amp; Gold</title>
+<style>
+  :root {
+    --obsidian: #090C12;
+    --surface: rgba(13, 19, 30, 0.90);
+    --surface-solid: #0D131E;
+    --gold: #D4AF37;
+    --gold-bright: #F4D97A;
+    --gold-dim: rgba(212, 175, 55, 0.28);
+    --ivory: #EEF6FA;
+    --muted: #D4DCE6;
+    --slate: #94A3B8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: var(--obsidian);
+    color: var(--ivory);
+    font-family: 'Bahnschrift', 'Segoe UI', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 38%, rgba(28, 39, 58, 0.48) 0%, rgba(9, 12, 18, 0.96) 72%),
+      var(--obsidian);
+  }
+
+  /* Virtual infinite spatial board */
+  #world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4200px;
+    height: 3200px;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  .archival-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(212, 175, 55, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(212, 175, 55, 0.055) 1px, transparent 1px);
+    background-size: 160px 160px;
+  }
+
+  .compass-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px dashed rgba(212, 175, 55, 0.12);
+    pointer-events: none;
+  }
+
+  #routes-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4200px;
+    height: 3200px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  /* Station museum cards in the spatial world */
+  .station {
+    position: absolute;
+    width: 880px;
+    height: 620px;
+    transform: translate(-50%, -50%);
+    transition: none;
+  }
+
+  .station-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: #0F1726;
+    border: 2px solid rgba(212, 175, 55, 0.62);
+    box-shadow:
+      0 28px 65px rgba(0, 0, 0, 0.72),
+      0 0 0 8px rgba(13, 19, 30, 0.65),
+      inset 0 0 0 1px rgba(244, 217, 122, 0.25);
+    overflow: hidden;
+  }
+
+  .station-img-wrap {
+    position: absolute;
+    inset: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    background: #070A0F;
+  }
+
+  .station-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  .station-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      rgba(9, 12, 18, 0.14) 0%,
+      rgba(9, 12, 18, 0.04) 55%,
+      rgba(9, 12, 18, 0.84) 100%
+    );
+    pointer-events: none;
+  }
+
+  .station-caption {
+    position: absolute;
+    left: 26px;
+    right: 26px;
+    bottom: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+  }
+
+  .station-kicker {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 17px;
+    letter-spacing: 0.14em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .station-title {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ivory);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  }
+
+  .station-coords {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 16px;
+    color: var(--muted);
+    background: rgba(9, 12, 18, 0.82);
+    border: 1px solid rgba(212, 175, 55, 0.42);
+    padding: 5px 12px;
+    white-space: nowrap;
+  }
+
+  /* 4 Gold selection corner handles shared motif */
+  .handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: var(--gold-bright);
+    border: 1.5px solid #090C12;
+    z-index: 5;
+  }
+  .handle.tl { left: -5px; top: -5px; }
+  .handle.tr { right: -5px; top: -5px; }
+  .handle.bl { left: -5px; bottom: -5px; }
+  .handle.br { right: -5px; bottom: -5px; }
+
+  /* Fixed Top & Bottom Protective Bands so HUD never fights camera world */
+  .top-veil {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 376px;
+    background: linear-gradient(
+      to bottom,
+      rgba(9, 12, 18, 0.96) 0%,
+      rgba(9, 12, 18, 0.88) 72%,
+      rgba(9, 12, 18, 0.0) 100%
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .bottom-veil {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 830px;
+    background: linear-gradient(
+      to top,
+      rgba(9, 12, 18, 0.98) 0%,
+      rgba(9, 12, 18, 0.94) 68%,
+      rgba(9, 12, 18, 0.0) 100%
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Vignette */
+  .edge-vignette {
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 110px rgba(4, 6, 10, 0.72);
+    pointer-events: none;
+    z-index: 11;
+  }
+
+  /* 1. Top Chronological Timeline Rail (y = 96..158) */
+  #timeline-rail {
+    position: absolute;
+    left: 96px;
+    right: 96px;
+    top: 96px;
+    height: 62px;
+    background: rgba(13, 19, 30, 0.88);
+    border: 1px solid rgba(212, 175, 55, 0.36);
+    border-radius: 999px;
+    padding: 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 20;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .rail-track {
+    position: absolute;
+    left: 56px;
+    right: 56px;
+    top: 23px;
+    height: 3px;
+    background: rgba(212, 175, 55, 0.22);
+    border-radius: 3px;
+  }
+
+  #rail-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(to right, var(--gold), var(--gold-bright));
+    box-shadow: 0 0 12px rgba(244, 217, 122, 0.65);
+    border-radius: 3px;
+  }
+
+  .rail-node {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding-top: 8px;
+  }
+
+  .rail-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #1A2436;
+    border: 2px solid rgba(212, 175, 55, 0.5);
+  }
+
+  .rail-node.visited .rail-dot {
+    background: var(--gold);
+    border-color: var(--gold-bright);
+  }
+
+  .rail-node.active .rail-dot {
+    width: 18px;
+    height: 18px;
+    margin-top: -2px;
+    background: var(--gold-bright);
+    border: 3px solid #090C12;
+    box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(244, 217, 122, 0.9);
+  }
+
+  .rail-label {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--slate);
+  }
+
+  .rail-node.visited .rail-label {
+    color: var(--muted);
+  }
+
+  .rail-node.active .rail-label {
+    color: var(--gold-bright);
+  }
+
+  /* 2. Category + Location Row (y = 172..220) */
+  #hud-location-row {
+    position: absolute;
+    left: 96px;
+    right: 96px;
+    top: 174px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 20;
+  }
+
+  .cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(13, 19, 30, 0.92);
+    border: 1.5px solid var(--gold);
+    padding: 7px 18px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+  }
+
+  .cat-diamond {
+    width: 9px;
+    height: 9px;
+    background: var(--gold-bright);
+    transform: rotate(45deg);
+  }
+
+  .loc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(13, 19, 30, 0.90);
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    border-radius: 6px;
+    padding: 7px 18px;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--ivory);
+  }
+
+  /* 3. Callout & Contrast Zone (y = 234..352) */
+  #hud-callout-zone {
+    position: absolute;
+    left: 96px;
+    right: 96px;
+    top: 234px;
+    height: 118px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    z-index: 22;
+  }
+
+  .selection-callout {
+    position: relative;
+    background: rgba(13, 19, 30, 0.95);
+    border: 2px solid var(--gold);
+    padding: 16px 30px 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+    min-width: 390px;
+    text-align: center;
+  }
+
+  .callout-tab {
+    position: absolute;
+    left: 16px;
+    top: -15px;
+    background: var(--gold);
+    color: #090C12;
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    padding: 2px 12px;
+    text-transform: uppercase;
+  }
+
+  .callout-main {
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: var(--gold-bright);
+    line-height: 1.1;
+  }
+
+  .callout-sub {
+    margin-top: 4px;
+    font-size: 19px;
+    font-weight: 400;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  /* 3D Contrast Flip Card inside Scene 3 */
+  .flip-scene {
+    perspective: 900px;
+    width: 370px;
+    height: 92px;
+  }
+
+  .flip-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+  }
+
+  .flip-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--gold);
+    background: rgba(13, 19, 30, 0.96);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+  }
+
+  .flip-face.back {
+    transform: rotateX(180deg);
+    background: linear-gradient(135deg, rgba(44, 30, 12, 0.96), rgba(16, 22, 34, 0.96));
+    border-color: var(--gold-bright);
+  }
+
+  .flip-eyebrow {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 14px;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .flip-label {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ivory);
+  }
+
+  .flip-face.back .flip-label {
+    color: var(--gold-bright);
+  }
+
+  /* Progress meter bar inside Scene 3 callout */
+  .cost-meter-wrap {
+    margin-top: 6px;
+    width: 100%;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .cost-meter-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(to right, #D4AF37, #F97316);
+  }
+
+  /* 4. Closing Card (aligned seamlessly with Station 4 frame 880x620 at left:100 top:425) */
+  #closing-card {
+    position: absolute;
+    left: 100px;
+    width: 880px;
+    top: 425px;
+    height: 620px;
+    padding: 46px 52px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(11, 16, 26, 0.94);
+    border: 2px solid var(--gold);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.85);
+    text-align: center;
+    z-index: 25;
+    opacity: 0;
+  }
+
+  .closing-kicker {
+    font-family: 'Cascadia Mono', 'Consolas', monospace;
+    font-size: 18px;
+    letter-spacing: 0.18em;
+    color: var(--gold-bright);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .closing-question {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 46px;
+    line-height: 1.24;
+    font-weight: 700;
+    color: var(--ivory);
+    margin-bottom: 30px;
+  }
+
+  .closing-rule {
+    width: 120px;
+    height: 2px;
+    background: var(--gold);
+    margin: 0 auto 28px;
+  }
+
+  .closing-cta-pill {
+    position: relative;
+    display: inline-block;
+    background: rgba(212, 175, 55, 0.14);
+    border: 2px solid var(--gold-bright);
+    padding: 16px 34px;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    letter-spacing: 0.03em;
+  }
+
+  .closing-cta-sub {
+    margin-top: 14px;
+    font-size: 21px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* 5. Kinetic Subtitles Zone (y = 1230..1465) — above IG/TikTok 430px safe margin */
+  #subtitles-layer {
+    position: absolute;
+    left: 72px;
+    right: 72px;
+    top: 1245px;
+    height: 210px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+    pointer-events: none;
+  }
+
+  #subtitle-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 16px;
+    text-align: center;
+    padding: 16px 26px;
+    border-radius: 14px;
+    background: rgba(9, 12, 18, 0.72);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  }
+
+  .w-tok {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    line-height: 1.18;
+    text-shadow: 0 3px 12px rgba(0, 0, 0, 0.95);
+    transition: none;
+  }
+
+  .w-tok.connector {
+    font-weight: 300;
+    font-size: 52px;
+    color: var(--muted);
+  }
+
+  .w-tok.content {
+    font-weight: 700;
+    font-size: 58px;
+    color: var(--ivory);
+  }
+
+  .w-tok.spoken {
+    color: var(--gold-bright);
+  }
+
+  .w-tok.hero-box {
+    background: rgba(15, 22, 34, 0.94);
+    border: 2.5px solid var(--gold-bright);
+    color: var(--gold-bright);
+    padding: 4px 20px;
+    font-weight: 800;
+    font-size: 62px;
+    box-shadow: 0 8px 24px rgba(212, 175, 55, 0.25);
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="world">
+    <div class="archival-grid"></div>
+    <div class="compass-ring" style="left: 260px; top: 280px; width: 760px; height: 760px;"></div>
+    <div class="compass-ring" style="left: 1580px; top: 280px; width: 920px; height: 920px;"></div>
+    <div class="compass-ring" style="left: 2880px; top: 1020px; width: 1080px; height: 1080px;"></div>
+    <div class="compass-ring" style="left: 1460px; top: 1920px; width: 1000px; height: 1000px;"></div>
+
+    <svg id="routes-svg" viewBox="0 0 4200 3200">
+      <defs>
+        <filter id="gold-glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <!-- Base subtle guide curves -->
+      <path d="M 640 660 C 1100 380, 1580 460, 2040 740" fill="none" stroke="rgba(212,175,55,0.16)" stroke-width="5" stroke-dasharray="14 12" />
+      <path d="M 2040 740 C 2580 940, 3020 1220, 3420 1560" fill="none" stroke="rgba(212,175,55,0.16)" stroke-width="5" stroke-dasharray="14 12" />
+      <path d="M 3420 1560 C 2960 2020, 2480 2260, 1960 2420" fill="none" stroke="rgba(212,175,55,0.16)" stroke-width="5" stroke-dasharray="14 12" />
+
+      <!-- Active live-drawing gold routes -->
+      <path id="route-1-2" d="M 640 660 C 1100 380, 1580 460, 2040 740" fill="none" stroke="#F4D97A" stroke-width="6" stroke-linecap="round" filter="url(#gold-glow)" />
+      <path id="route-2-3" d="M 2040 740 C 2580 940, 3020 1220, 3420 1560" fill="none" stroke="#F4D97A" stroke-width="6" stroke-linecap="round" filter="url(#gold-glow)" />
+      <path id="route-3-4" d="M 3420 1560 C 2960 2020, 2480 2260, 1960 2420" fill="none" stroke="#F4D97A" stroke-width="6" stroke-linecap="round" filter="url(#gold-glow)" />
+
+      <circle id="travel-dot" cx="640" cy="660" r="14" fill="#F4D97A" stroke="#090C12" stroke-width="4" opacity="0" filter="url(#gold-glow)" />
+    </svg>
+
+    <div id="stations-layer"></div>
+  </div>
+
+  <div class="top-veil"></div>
+  <div class="bottom-veil"></div>
+  <div class="edge-vignette"></div>
+
+  <!-- Fixed Documentary HUD -->
+  <div id="timeline-rail">
+    <div class="rail-track"><div id="rail-fill"></div></div>
+    <div id="rail-nodes" style="display:flex; width:100%; justify-content:space-between; align-items:center;"></div>
+  </div>
+
+  <div id="hud-location-row">
+    <div class="cat-pill"><span class="cat-diamond"></span><span id="cat-label">HISTORIA</span></div>
+    <div class="loc-pill"><span id="loc-label">PARÍS · 1799</span></div>
+  </div>
+
+  <div id="hud-callout-zone"></div>
+
+  <div id="closing-card">
+    <div class="handle tl"></div><div class="handle tr"></div><div class="handle bl"></div><div class="handle br"></div>
+    <div class="closing-kicker">VEREDICTO HISTÓRICO</div>
+    <div class="closing-question" id="closing-q-text">¿Genio militar o tirano ambicioso?</div>
+    <div class="closing-rule"></div>
+    <div class="closing-cta-pill" id="closing-cta-pill">
+      <div class="handle tl"></div><div class="handle tr"></div><div class="handle bl"></div><div class="handle br"></div>
+      <span id="closing-cta-text">Comenta "CRONICA" para la historia completa</span>
+    </div>
+    <div class="closing-cta-sub">Guarda este archivo · Síguenos para más crónicas reales</div>
+  </div>
+
+  <div id="subtitles-layer">
+    <div id="subtitle-line"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const STATIONS_XY = [
+    { x: 640,  y: 660,  coords: "48°51'N · 2°21'E" },
+    { x: 2040, y: 740,  coords: "48°51'N · 2°20'E" },
+    { x: 3420, y: 1560, coords: "48°12'N · 16°22'E" },
+    { x: 1960, y: 2420, coords: "15°57'S · 5°42'W" }
+  ];
+
+  const BEAT_ES = {
+    stakes: "APUESTA",
+    curiosity: "ENIGMA",
+    twist: "GIRO",
+    rehook: "REENGANCHE",
+    payoff: "VEREDICTO"
+  };
+
+  const LIGHT_CONNECTORS = new Set([
+    "el", "la", "los", "las", "de", "del", "en", "un", "una", "unos", "unas",
+    "y", "e", "o", "u", "que", "con", "por", "para", "a", "al", "su", "sus",
+    "se", "lo", "le", "les", "es", "son", "fue", "mas", "pero", "como", "sin",
+    "aun", "tras", "ante", "hacia", "hasta", "desde"
+  ]);
+
+  let DATA = null;
+  let routeLens = {};
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function easeInOutCubic(t) {
+    t = clamp(t, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeOutBack(t) {
+    t = clamp(t, 0, 1);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+
+  function normToken(text) {
+    return (text || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function prepareRoutes() {
+    ["route-1-2", "route-2-3", "route-3-4"].forEach((id) => {
+      const p = document.getElementById(id);
+      if (p) {
+        const len = p.getTotalLength();
+        routeLens[id] = { el: p, len };
+        p.style.strokeDasharray = `${len} ${len}`;
+        p.style.strokeDashoffset = `${len}`;
+      }
+    });
+  }
+
+  window.setTimelineData = function (payload) {
+    DATA = payload;
+    prepareRoutes();
+
+    const catEl = document.getElementById("cat-label");
+    if (catEl && payload.category_tag) {
+      catEl.textContent = payload.category_tag;
+    }
+
+    const qEl = document.getElementById("closing-q-text");
+    if (qEl && payload.closing_question) {
+      qEl.textContent = payload.closing_question;
+    }
+
+    const ctaEl = document.getElementById("closing-cta-text");
+    if (ctaEl) {
+      const kw = (payload.cta_keyword || "CRONICA").toUpperCase();
+      ctaEl.textContent = `Comenta "${kw}" para la historia completa`;
+    }
+
+    // Build stations inside spatial world
+    const stationsLayer = document.getElementById("stations-layer");
+    stationsLayer.innerHTML = "";
+    (payload.scenes || []).forEach((sc, idx) => {
+      const pos = STATIONS_XY[idx] || STATIONS_XY[STATIONS_XY.length - 1];
+      const div = document.createElement("div");
+      div.className = "station";
+      div.id = `station-${idx}`;
+      div.style.left = `${pos.x}px`;
+      div.style.top = `${pos.y}px`;
+      const beatKey = (sc.narrative_beat || "").trim().toLowerCase();
+      const beatEs = BEAT_ES[beatKey] || "CRÓNICA";
+      div.innerHTML = `
+        <div class="station-frame">
+          <div class="handle tl"></div><div class="handle tr"></div>
+          <div class="handle bl"></div><div class="handle br"></div>
+          <div class="station-img-wrap">
+            <img class="station-img" id="station-img-${idx}" src="${sc.image_src}" alt="" />
+            <div class="station-scrim"></div>
+          </div>
+          <div class="station-caption">
+            <div>
+              <div class="station-kicker">CAPÍTULO 0${idx + 1} · ${beatEs}</div>
+              <div class="station-title">${sc.station_title || sc.location_date_tag || ""}</div>
+            </div>
+            <div class="station-coords">${pos.coords}</div>
+          </div>
+        </div>
+      `;
+      stationsLayer.appendChild(div);
+    });
+
+    // Build timeline rail nodes
+    const railNodes = document.getElementById("rail-nodes");
+    railNodes.innerHTML = "";
+    (payload.timeline_nodes || []).forEach((nd, idx) => {
+      const nodeEl = document.createElement("div");
+      nodeEl.className = "rail-node";
+      nodeEl.id = `rail-node-${idx}`;
+      nodeEl.innerHTML = `
+        <div class="rail-dot"></div>
+        <div class="rail-label">${nd.label}</div>
+      `;
+      railNodes.appendChild(nodeEl);
+    });
+  };
+
+  function computeCamera(t, scenes) {
+    const transDur = 0.72;
+    let activeIdx = 0;
+    for (let i = 0; i < scenes.length; i++) {
+      if (t >= scenes[i].start_time) activeIdx = i;
+    }
+
+    const posA = STATIONS_XY[activeIdx];
+    let camX = posA.x;
+    let camY = posA.y;
+    let camScale = 1.0;
+
+    // Gentle hook arrival zoom on station 0
+    if (activeIdx === 0 && t < 0.85) {
+      const k = easeInOutCubic(t / 0.85);
+      camScale = lerp(1.09, 1.0, k);
+    }
+
+    // Smooth camera flight between station i and i+1 anchored near transition boundary
+    for (let i = 0; i < scenes.length - 1; i++) {
+      const boundary = scenes[i].end_time;
+      const flyStart = boundary - 0.36;
+      const flyEnd = boundary + 0.36;
+      if (t >= flyStart && t <= flyEnd) {
+        const u = easeInOutCubic((t - flyStart) / (flyEnd - flyStart));
+        const p1 = STATIONS_XY[i];
+        const p2 = STATIONS_XY[i + 1];
+        camX = lerp(p1.x, p2.x, u);
+        camY = lerp(p1.y, p2.y, u);
+        // Subtle zoom-out apex in mid-flight so the map & drawn route read clearly
+        camScale = 1.0 - 0.19 * Math.sin(u * Math.PI);
+        break;
+      }
+    }
+
+    return { camX, camY, camScale, activeIdx };
+  }
+
+  function updateRoutesAndTraveler(t, scenes) {
+    const ids = ["route-1-2", "route-2-3", "route-3-4"];
+    const dot = document.getElementById("travel-dot");
+    let dotOpacity = 0;
+
+    ids.forEach((id, idx) => {
+      const meta = routeLens[id];
+      if (!meta || idx >= scenes.length - 1) return;
+      const boundary = scenes[idx].end_time;
+      const flyStart = boundary - 0.36;
+      const flyEnd = boundary + 0.36;
+      const prog = clamp((t - flyStart) / (flyEnd - flyStart), 0, 1);
+      const eased = easeInOutCubic(prog);
+      meta.el.style.strokeDashoffset = `${meta.len * (1 - eased)}`;
+
+      if (t >= flyStart && t <= flyEnd && dot) {
+        const pt = meta.el.getPointAtLength(meta.len * eased);
+        dot.setAttribute("cx", pt.x.toFixed(1));
+        dot.setAttribute("cy", pt.y.toFixed(1));
+        dotOpacity = 1;
+      }
+    });
+
+    if (dot) {
+      dot.setAttribute("opacity", String(dotOpacity));
+    }
+  }
+
+  function updateCalloutZone(t, activeIdx, scenes) {
+    const zone = document.getElementById("hud-callout-zone");
+    const sc = scenes[activeIdx];
+    if (!sc) {
+      zone.innerHTML = "";
+      return;
+    }
+
+    const localT = Math.max(0, t - sc.start_time);
+    const popScale = Math.min(1.04, 0.86 + 0.14 * easeOutBack(Math.min(1, localT / 0.34)));
+
+    if (activeIdx === 0) {
+      const opacity = clamp(localT / 0.22, 0, 1);
+      zone.innerHTML = `
+        <div class="selection-callout" style="opacity:${opacity}; transform:scale(${popScale.toFixed(4)})">
+          <div class="handle tl"></div><div class="handle tr"></div>
+          <div class="handle bl"></div><div class="handle br"></div>
+          <div class="callout-tab">ACTO 01 · QUIEBRE HISTÓRICO</div>
+          <div class="callout-main">1799 · GOLPE DECISIVO</div>
+          <div class="callout-sub">Fin del Directorio · Ascenso militar en París</div>
+        </div>
+      `;
+    } else if (activeIdx === 1) {
+      const countU = clamp(localT / 1.05, 0, 1);
+      const year = Math.round(lerp(1799, 1804, easeInOutCubic(countU)));
+      const opacity = clamp(localT / 0.22, 0, 1);
+      zone.innerHTML = `
+        <div class="selection-callout" style="opacity:${opacity}; transform:scale(${popScale.toFixed(4)})">
+          <div class="handle tl"></div><div class="handle tr"></div>
+          <div class="handle bl"></div><div class="handle br"></div>
+          <div class="callout-tab">CRONOLOGÍA EN VIVO</div>
+          <div class="callout-main">${year} · CORONACIÓN IMPERIAL</div>
+          <div class="callout-sub">Autoproclamado en Notre Dame frente a Europa</div>
+        </div>
+      `;
+    } else if (activeIdx === 2) {
+      // Twin motion beat: 3D contrast flip (REPUBLICA -> IMPERIO) + rising human cost callout
+      const flipU = easeInOutCubic(clamp((localT - 0.35) / 0.72, 0, 1));
+      const rotX = lerp(0, 180, flipU);
+      const costU = easeInOutCubic(clamp((localT - 0.55) / 1.15, 0, 1));
+      const milLo = lerp(0.5, 3.0, costU).toFixed(1);
+      const milHi = lerp(1.0, 6.0, costU).toFixed(1);
+      const opacity = clamp(localT / 0.22, 0, 1);
+
+      zone.innerHTML = `
+        <div class="flip-scene" style="opacity:${opacity}; transform:scale(${popScale.toFixed(4)})">
+          <div class="flip-card" style="transform: rotateX(${rotX.toFixed(2)}deg)">
+            <div class="flip-face front">
+              <div class="flip-eyebrow">SISTEMA PREVIO</div>
+              <div class="flip-label">REPÚBLICA</div>
+            </div>
+            <div class="flip-face back">
+              <div class="flip-eyebrow">GIRO DE PODER</div>
+              <div class="flip-label">IMPERIO ABSOLUTO</div>
+            </div>
+          </div>
+        </div>
+        <div class="selection-callout" style="min-width: 470px; opacity:${opacity}; transform:scale(${popScale.toFixed(4)})">
+          <div class="handle tl"></div><div class="handle tr"></div>
+          <div class="handle bl"></div><div class="handle br"></div>
+          <div class="callout-tab">IMPACTO HUMANO · GUERRAS</div>
+          <div class="callout-main">${milLo.replace('.0', '')}–${milHi.replace('.0', '')} MILLONES</div>
+          <div class="cost-meter-wrap"><div class="cost-meter-fill" style="width:${(costU * 88).toFixed(1)}%"></div></div>
+        </div>
+      `;
+    } else {
+      // Scene 4 hides top stat box smoothly before Closing Card enters
+      const fadeOut = clamp(1 - localT / 0.45, 0, 1);
+      zone.innerHTML = fadeOut > 0.02
+        ? `<div class="selection-callout" style="opacity:${fadeOut}">
+             <div class="callout-tab">EPÍLOGO</div>
+             <div class="callout-main">1821 · EXILIO FINAL</div>
+           </div>`
+        : "";
+    }
+  }
+
+  function updateSubtitles(t, blocks, scenes, activeIdx) {
+    const lineEl = document.getElementById("subtitle-line");
+    const activeBlock = (blocks || []).find((b) => t >= b.start && t <= b.end);
+
+    if (!activeBlock) {
+      lineEl.innerHTML = "";
+      lineEl.style.opacity = "0";
+      return;
+    }
+
+    const heroNorm = activeBlock.highlight_norm || normToken((scenes[activeIdx] || {}).highlight_word || "");
+    lineEl.style.opacity = "1";
+    lineEl.innerHTML = (activeBlock.words || [])
+      .map((w) => {
+        const tokText = w.text != null ? String(w.text) : String(w.word || "");
+        const n = normToken(tokText);
+        const isConn = LIGHT_CONNECTORS.has(n);
+        const isSpoken = t >= w.start && t <= w.end;
+        const isHero = heroNorm && n === heroNorm && t >= w.start;
+
+        let cls = "w-tok " + (isConn ? "connector" : "content");
+        if (isHero) {
+          cls += " hero-box";
+        } else if (isSpoken) {
+          cls += " spoken";
+        }
+
+        let transform = "";
+        if (isHero) {
+          const heroU = easeOutBack(clamp((t - w.start) / 0.22, 0, 1));
+          transform = `transform: scale(${lerp(0.95, 1.07, heroU).toFixed(3)})`;
+        } else if (isSpoken) {
+          transform = "transform: scale(1.05)";
+        }
+
+        const handles = isHero
+          ? '<span class="handle tl"></span><span class="handle tr"></span><span class="handle bl"></span><span class="handle br"></span>'
+          : "";
+
+        return `<span class="${cls}" style="${transform}">${handles}${tokText}</span>`;
+      })
+      .join("");
+  }
+
+  window.renderAt = function (t) {
+    if (!DATA) return;
+    const scenes = DATA.scenes || [];
+    const totalDur = DATA.duration || 16.0;
+
+    const { camX, camY, camScale, activeIdx } = computeCamera(t, scenes);
+    const world = document.getElementById("world");
+    const tx = 540 - camX * camScale;
+    const ty = 735 - camY * camScale;
+    world.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${camScale.toFixed(4)})`;
+
+    // Subtle internal Ken Burns + dimming on closing card
+    scenes.forEach((sc, idx) => {
+      const img = document.getElementById(`station-img-${idx}`);
+      const st = document.getElementById(`station-${idx}`);
+      if (!img || !st) return;
+      const span = Math.max(0.5, sc.end_time - sc.start_time);
+      const localU = clamp((t - sc.start_time) / span, 0, 1);
+      const kbScale = idx % 2 === 0 ? lerp(1.01, 1.07, localU) : lerp(1.07, 1.01, localU);
+      img.style.transform = `scale(${kbScale.toFixed(4)})`;
+
+      if (idx === 3 && t >= sc.start_time + 1.1) {
+        const dimU = clamp((t - (sc.start_time + 1.1)) / 0.55, 0, 1);
+        st.style.opacity = String(lerp(1.0, 0.22, dimU).toFixed(3));
+      } else {
+        st.style.opacity = "1";
+      }
+    });
+
+    updateRoutesAndTraveler(t, scenes);
+
+    // Update top rail
+    const railFill = document.getElementById("rail-fill");
+    const nodes = DATA.timeline_nodes || [];
+    const globalU = clamp(t / totalDur, 0, 1);
+    if (railFill) {
+      railFill.style.width = `${(globalU * 100).toFixed(2)}%`;
+    }
+    nodes.forEach((nd, idx) => {
+      const el = document.getElementById(`rail-node-${idx}`);
+      if (!el) return;
+      el.classList.remove("active", "visited");
+      if (idx < activeIdx) el.classList.add("visited");
+      if (idx === activeIdx) el.classList.add("active");
+    });
+
+    // Update location badge
+    const locEl = document.getElementById("loc-label");
+    if (locEl && scenes[activeIdx]) {
+      locEl.textContent = scenes[activeIdx].location_date_tag || "";
+    }
+
+    updateCalloutZone(t, activeIdx, scenes);
+
+    // Update closing card
+    const closingCard = document.getElementById("closing-card");
+    const closingStart = (scenes[3] ? scenes[3].start_time + 1.15 : 13.35);
+    if (t >= closingStart) {
+      const cu = easeInOutCubic(clamp((t - closingStart) / 0.48, 0, 1));
+      const scale = lerp(0.94, 1.0, cu);
+      closingCard.style.opacity = cu.toFixed(3);
+      closingCard.style.transform = `scale(${scale.toFixed(4)})`;
+    } else {
+      closingCard.style.opacity = "0";
+      closingCard.style.transform = "scale(0.94)";
+    }
+
+    updateSubtitles(t, DATA.subtitle_blocks || [], scenes, activeIdx);
+  };
+})();
+</script>
+</body>
+</html>

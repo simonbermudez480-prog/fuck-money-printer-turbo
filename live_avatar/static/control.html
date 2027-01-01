@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Panel de Control · El Cronista IA LIVE</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230b0d12' stroke='%23e6ba58' stroke-width='3'/></svg>" />
+<style>
+  :root {
+    --canvas: #0b0d12;
+    --surface: #121621;
+    --surface2: #181d2b;
+    --hairline: rgba(255, 255, 255, 0.09);
+    --gold: #e6ba58;
+    --gold-bg: rgba(230, 186, 88, 0.14);
+    --accent: #5e6ad2;
+    --ok: #22c55e;
+    --ok-bg: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.16);
+    --error: #ef4444;
+    --error-bg: rgba(239, 68, 68, 0.16);
+    --ink: #f8fafc;
+    --muted: #94a3b8;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    padding: 18px 24px 32px;
+    line-height: 1.45;
+  }
+
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 18px;
+  }
+
+  .title-block h1 { font-size: 21px; font-weight: 700; color: var(--ink); }
+  .title-block p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+
+  .pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--hairline);
+    background: var(--surface2);
+    color: var(--muted);
+  }
+  .pill.ok { background: var(--ok-bg); border-color: rgba(34,197,94,0.4); color: #86efac; }
+  .pill.warn { background: var(--warn-bg); border-color: rgba(245,158,11,0.45); color: #fde68a; }
+  .pill.err { background: var(--error-bg); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+
+  button {
+    cursor: pointer;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--surface2);
+    color: var(--ink);
+    transition: opacity 0.15s ease;
+  }
+  button:hover { opacity: 0.9; }
+  button.primary { background: var(--accent); border-color: transparent; }
+  button.gold { background: var(--gold); color: #111520; border-color: transparent; }
+  button.danger { background: #dc2626; border-color: transparent; color: #ffffff; }
+  button.warn { background: #b45309; border-color: transparent; color: #ffffff; }
+
+  .layout { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 16px; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 14px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 12px;
+    padding: 15px 17px;
+  }
+
+  .card h2 {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 11px;
+  }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  input, select {
+    background: var(--canvas);
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--ink);
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--gold); }
+  .grow { flex: 1; min-width: 140px; }
+
+  .notice {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--gold-bg);
+    border: 1px solid rgba(230, 186, 88, 0.35);
+    font-size: 12px;
+    color: #fde68a;
+  }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .stat-box { background: var(--surface2); border: 1px solid var(--hairline); border-radius: 10px; padding: 9px 11px; }
+  .stat-k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .stat-v { font-size: 19px; font-weight: 700; margin-top: 2px; color: var(--ink); }
+  .stat-v.gold { color: var(--gold); }
+
+  .feed { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+  .feed-item {
+    padding: 7px 10px; border-radius: 8px; background: var(--surface2);
+    font-size: 13px; display: flex; justify-content: space-between; gap: 10px;
+  }
+  .feed-item.gift { border-left: 3px solid var(--gold); }
+  .feed-item.oracle { border-left: 3px solid var(--accent); }
+  .feed-user { font-weight: 700; color: var(--gold); }
+  .feed-time { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .toast { font-size: 12px; color: #86efac; margin-top: 8px; min-height: 16px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-block">
+      <h1>El Cronista IA · Sala de Control LIVE</h1>
+      <p>Voz única fija · Rondas infinitas (Trivia, Mito/Verdad, Adivina, Duelos y Oráculo) · Cero micrófono</p>
+    </div>
+    <div class="header-actions">
+      <span class="pill" id="aiPill">Voz: Conectando…</span>
+      <span class="pill" id="ttPill">TikTok: Desconectado</span>
+      <button class="gold" onclick="window.open('/stage','_blank')">Abrir Escenario 9:16</button>
+      <button class="danger" id="muteBtn" onclick="toggleMute()">🔇 SILENCIAR IA (PANIC)</button>
+      <button class="warn" id="pauseBtn" onclick="togglePause()">⏸ Pausar</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="col">
+      <div class="card">
+        <h2>1. Conexión TikTok LIVE Studio (Auto-reconexión activa)</h2>
+        <div class="row">
+          <input id="ttUser" class="grow" placeholder="@tu_usuario_tiktok (ej: historiaycultura2411)" />
+          <button class="primary" onclick="connectTikTok()">Conectar Chat</button>
+          <button onclick="disconnectTikTok()">Desconectar</button>
+        </div>
+        <div class="notice">
+          <strong>Ajustes óptimos PC + Internet (Intel i3 / 4.6 Mbps subida):</strong><br />
+          1) En TikTok LIVE Studio pon Fuente <strong>Enlace</strong> <code>http://localtest.me:8765/stage</code> (o añade <code>?lite=1</code> si usas muchos programas) a <strong>720×1280 · 30 FPS</strong>.<br />
+          2) Codificador de video: <strong>Intel Quick Sync (QSV) / Hardware</strong> a <strong>1800–2200 kbps</strong> (evita usar x264 por CPU) y <strong>NO dejes abierto `/stage` en Edge</strong> al mismo tiempo que TikTok LIVE Studio ya lo muestra.<br />
+          3) <strong>Silencia tu Micrófono físico</strong>, marca <strong>«Contenido generado por IA»</strong> y pulsa <strong>Conectar Chat</strong> aquí.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Modos Interactivos, Voz Única y Meta</h2>
+        <div class="row" style="margin-bottom: 10px;">
+          <button class="primary" onclick="setMode('trivia')">🧠 Trivia</button>
+          <button class="primary" onclick="setMode('myth')">⚡ Mito / Verdad</button>
+          <button class="primary" onclick="setMode('guess')">🕵️ Adivina</button>
+          <button class="primary" onclick="setMode('duel')">⚔️ Duelo</button>
+          <button onclick="nextRound()">⏭ Siguiente</button>
+          <button onclick="revealRound()">🏆 Revelar</button>
+        </div>
+        <div class="row" style="margin-bottom: 10px;">
+          <label style="font-size:12px; color:var(--muted);">Voz Única:</label>
+          <select id="voiceSelect" onchange="changeVoice(this.value)">
+            <option value="es-CO-GonzaloNeural">Gonzalo · Colombia (Recomendada)</option>
+            <option value="es-MX-JorgeNeural">Jorge · México</option>
+            <option value="es-AR-TomasNeural">Tomás · Argentina</option>
+          </select>
+          <label style="font-size:12px; color:var(--ink); display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="autoRotateChk" checked onchange="toggleAutoRotate(this.checked)" />
+            Rotar los 4 formatos automáticamente
+          </label>
+          <label style="font-size:12px; color:#fde68a; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="lowPowerChk" onchange="toggleLowPower(this.checked)" />
+            ⚡ Modo Ultra-Ligero (PC bajos recursos)
+          </label>
+        </div>
+        <div class="row" style="margin-bottom: 10px;">
+          <input id="goalLabel" class="grow" value="Especial: El Secreto Prohibido" />
+          <input id="goalTarget" type="number" style="width: 90px;" value="100" />
+          <button onclick="updateGoal()">Meta 💎</button>
+        </div>
+        <div class="row">
+          <span style="font-size:12px; color:var(--muted);">Música:</span>
+          <input id="musicRange" type="range" min="0" max="60" value="22" oninput="setMusic(this.value)" />
+          <span id="musicPct" style="font-size:12px;">22%</span>
+          <span style="flex:1"></span>
+          <button onclick="saveSession()">💾 Guardar Log</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Simulador Local (Votos, Regalos, Entradas y Likes)</h2>
+        <div class="row" style="margin-bottom: 8px;">
+          <input id="simUser" style="width: 115px;" value="Carlos24" />
+          <input id="simComment" class="grow" value="A" placeholder="Voto A/B/C, SÍ/NO, respuesta o !tema..." />
+          <button class="primary" onclick="simComment()">Enviar Chat</button>
+        </div>
+        <div class="row" style="margin-bottom: 8px;">
+          <button onclick="quickChat('A')">Votar A</button>
+          <button onclick="quickChat('SÍ')">✅ SÍ</button>
+          <button onclick="quickChat('NO')">❌ NO</button>
+          <button onclick="quickChat('Bolívar')">🕵️ Bolívar</button>
+          <button onclick="quickChat('!tema Nikola Tesla')">🔮 !tema</button>
+          <button onclick="quickGift('MarianaG','Rosa',1,1)">🌹 Rosa</button>
+          <button class="gold" onclick="quickGift('SofiaR','Galaxia',1,120)">🌌 Galaxia</button>
+          <button onclick="simJoin()">👋 Join</button>
+          <button onclick="simLikes()">❤️ +30 Likes</button>
+        </div>
+        <div class="row">
+          <input id="manualPrompt" class="grow" placeholder="Orden directa al Cronista (ej: Anima a dar me gusta a la pantalla)" />
+          <button onclick="simPrompt()">🎙️ Hablar Ahora</button>
+        </div>
+        <div class="toast" id="ctrlToast"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h2>Telemetría e Ingresos de Sesión</h2>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-k">Diamantes</div><div class="stat-v gold" id="stDiamonds">0</div></div>
+          <div class="stat-box"><div class="stat-k">USD Est.</div><div class="stat-v gold" id="stUsd">$0.00</div></div>
+          <div class="stat-box"><div class="stat-k">Regalos</div><div class="stat-v" id="stGifts">0</div></div>
+          <div class="stat-box"><div class="stat-k">Comentarios</div><div class="stat-v" id="stComments">0</div></div>
+          <div class="stat-box"><div class="stat-k">Likes</div><div class="stat-v" id="stLikes">0</div></div>
+          <div class="stat-box"><div class="stat-k">Bloqueados</div><div class="stat-v" id="stBlocked">0</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Estado Actual en Escenario</h2>
+        <div id="stagePreview" style="font-size:13px; color:var(--muted);">Cargando...</div>
+      </div>
+
+      <div class="card">
+        <h2>Feed en Vivo (Moderado)</h2>
+        <div class="feed" id="chatFeed"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let currentMuted = false;
+let currentPaused = false;
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})
+  });
+  return res.json();
+}
+
+function toast(msg) { document.getElementById("ctrlToast").textContent = msg; }
+
+async function connectTikTok() {
+  const u = document.getElementById("ttUser").value.trim();
+  if (!u) return toast("Escribe tu @usuario de TikTok primero.");
+  await post("/api/tiktok/connect", {username: u});
+  toast("Escuchando a @" + u.replace(/^@/,"") + " (se conectará en cuanto salga EN VIVO).");
+}
+
+async function disconnectTikTok() { await post("/api/tiktok/disconnect", {}); toast("TikTok desconectado."); }
+async function setMode(mode) { await post("/api/mode", {mode}); toast("Modo cambiado a " + mode); }
+async function nextRound() { await post("/api/round/next", {}); toast("Siguiente ronda iniciada."); }
+async function revealRound() { await post("/api/round/reveal", {}); toast("Respuesta revelada."); }
+async function changeVoice(voice) { await post("/api/control/voice", {voice}); toast("Voz única fijada: " + voice); }
+async function toggleAutoRotate(enabled) { await post("/api/control/autorotate", {enabled}); toast("Auto-rotación: " + (enabled ? "ON" : "OFF")); }
+async function toggleLowPower(enabled) { await post("/api/control/perf", {low_power_mode: enabled}); toast("Modo Ultra-Ligero: " + (enabled ? "ACTIVADO" : "Normal")); }
+
+async function updateGoal() {
+  const label = document.getElementById("goalLabel").value;
+  const target = parseInt(document.getElementById("goalTarget").value || "100", 10);
+  await post("/api/goal", {label, target, reset_current: false});
+  toast("Meta de regalos actualizada.");
+}
+
+async function toggleMute() { currentMuted = !currentMuted; await post("/api/control/mute", {muted: currentMuted}); }
+async function togglePause() { currentPaused = !currentPaused; await post("/api/control/pause", {paused: currentPaused}); }
+async function setMusic(val) { document.getElementById("musicPct").textContent = val + "%"; await post("/api/control/music", {volume: Number(val)/100}); }
+
+async function simComment() {
+  const username = document.getElementById("simUser").value || "Carlos24";
+  const text = document.getElementById("simComment").value || "";
+  const r = await post("/api/simulate/comment", {username, text});
+  toast(`Simulación chat -> ${r.action}`);
+}
+async function quickChat(txt) { document.getElementById("simComment").value = txt; await simComment(); }
+async function quickGift(username, gift_name, count, diamonds) {
+  await post("/api/simulate/gift", {username, gift_name, count, diamonds});
+  toast(`Regalo simulado: @${username} -> ${gift_name} (${diamonds}💎)`);
+}
+async function simJoin() { await post("/api/simulate/join", {username: document.getElementById("simUser").value || "Valeria", viewer_count: 18}); }
+async function simLikes() { await post("/api/simulate/like", {username: document.getElementById("simUser").value || "el chat", count: 30}); }
+async function simPrompt() {
+  const prompt = document.getElementById("manualPrompt").value.trim();
+  if (!prompt) return;
+  await post("/api/simulate/prompt", {prompt});
+  document.getElementById("manualPrompt").value = "";
+}
+async function saveSession() { const r = await post("/api/session/save", {}); toast("Sesión guardada: " + r.saved); }
+
+function renderControlState(st) {
+  currentMuted = !!st.ai_muted;
+  currentPaused = !!st.ai_paused;
+  document.getElementById("muteBtn").textContent = currentMuted ? "🔊 ACTIVAR VOZ IA" : "🔇 SILENCIAR IA (PANIC)";
+  document.getElementById("pauseBtn").textContent = currentPaused ? "▶ Reanudar" : "⏸ Pausar";
+  document.getElementById("autoRotateChk").checked = !!st.auto_rotate;
+  document.getElementById("lowPowerChk").checked = !!st.low_power_mode;
+  if (st.voice_name) document.getElementById("voiceSelect").value = st.voice_name;
+
+  const aiPill = document.getElementById("aiPill");
+  aiPill.textContent = st.ai_connected ? (st.ai_model || `Voz: ${st.voice_name}`) : "Voz: Desconectada";
+  aiPill.className = "pill " + (st.ai_connected ? "ok" : "err");
+
+  const ttPill = document.getElementById("ttPill");
+  if (st.tiktok_connected) {
+    ttPill.textContent = `TikTok: @${st.tiktok_username} EN VIVO`;
+    ttPill.className = "pill ok";
+  } else if (st.tiktok_status === "waiting") {
+    ttPill.textContent = `TikTok: Esperando @${st.tiktok_username}…`;
+    ttPill.className = "pill warn";
+  } else {
+    ttPill.textContent = "TikTok: Sin conexión";
+    ttPill.className = "pill";
+  }
+
+  const s = st.stats || {};
+  document.getElementById("stDiamonds").textContent = s.total_diamonds || 0;
+  document.getElementById("stUsd").textContent = "$" + Number(s.estimated_usd || 0).toFixed(2);
+  document.getElementById("stGifts").textContent = s.gifts_count || 0;
+  document.getElementById("stComments").textContent = s.comments || 0;
+  document.getElementById("stLikes").textContent = s.likes || 0;
+  document.getElementById("stBlocked").textContent = st.blocked_count || 0;
+
+  const prevEl = document.getElementById("stagePreview");
+  prevEl.textContent = "";
+  const addLine = (label, value) => {
+    const row = document.createElement("div");
+    const b = document.createElement("strong");
+    b.textContent = label + " ";
+    row.append(b, document.createTextNode(value));
+    prevEl.appendChild(row);
+  };
+  addLine("Modo / Ronda:", `${String(st.mode || "").toUpperCase()} · Ronda #${st.round_id} (${st.time_left}s)`);
+  if (st.mode === "trivia" && st.trivia) {
+    addLine("Pregunta:", st.trivia.question);
+    addLine("Votos:", `A=${st.trivia.votes.A} · B=${st.trivia.votes.B} · C=${st.trivia.votes.C}`);
+  } else if (st.mode === "myth" && st.myth) {
+    addLine("Afirmación:", st.myth.statement);
+    addLine("Votos:", `VERDAD=${st.myth.votes.VERDAD} · MITO=${st.myth.votes.MITO}`);
+  } else if (st.mode === "guess" && st.guess) {
+    addLine("Personaje (Pista " + st.guess.clue_stage + "/3):", st.guess.topic);
+  } else if (st.mode === "duel" && st.duel) {
+    addLine("Duelo:", `${st.duel.side_a} (${st.duel.votes_a}) vs ${st.duel.side_b} (${st.duel.votes_b})`);
+  } else if (st.mode === "oracle" && st.oracle) {
+    addLine("Oráculo:", `${st.oracle.topic} (pedido por @${st.oracle.username})`);
+  }
+
+  const feed = document.getElementById("chatFeed");
+  feed.textContent = "";
+  (st.recent_chat || []).slice().reverse().forEach((item) => {
+    const div = document.createElement("div");
+    div.className = "feed-item " + (item.tag || "");
+    const left = document.createElement("div");
+    const u = document.createElement("span");
+    u.className = "feed-user";
+    u.textContent = `@${item.username}`;
+    left.append(u, document.createTextNode(`: ${item.text}`));
+    const tm = document.createElement("span");
+    tm.className = "feed-time";
+    tm.textContent = item.ts || "";
+    div.append(left, tm);
+    feed.appendChild(div);
+  });
+}
+
+function connectWs() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${location.host}/ws/control`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "state") renderControlState(msg.data);
+  };
+  ws.onclose = () => setTimeout(connectWs, 1500);
+}
+connectWs();
+</script>
+</body>
+</html>

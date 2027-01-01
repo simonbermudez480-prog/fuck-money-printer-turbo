@@ -12,8 +12,9 @@ import re
 from typing import List, Optional
 from pydantic import BaseModel, Field
 
-from src.config import settings
+from src.config import mark_model_unhealthy, settings, thinking_for
 from src.logger import logger
+from src.wiki_media import gives_away
 
 # Origen de los últimos textos generados: "ia" o "plantilla" (si fallaron todos los modelos), para avisar en la interfaz
 LAST_COPY_SOURCE = "ia"
@@ -45,34 +46,59 @@ class SocialBundle(BaseModel):
     tiktok: TikTokPost
 
 
-def _build_social_prompt(topic: str, narration_summary: str, duration_seconds: float) -> str:
-    return f"""Eres el estratega de crecimiento y viralidad en redes sociales de mayor rendimiento para canales de divulgación científica, histórica y educativa en español.
-Tu objetivo es redactar los copies (textos), ganchos (hooks) y hashtags definitivos para publicar un video vertical (Shorts / Reels / TikTok) sobre:
+def youtube_description(post: YouTubeShortsPost) -> str:
+    """La descripción con la invitación a suscribirse y las primeras etiquetas, igual por Buffer que directamente."""
+    tags = " ".join(f"#{tag.replace(' ', '')}" for tag in post.tags[:6])
+    return f"{post.description}\n\n🔔 Suscríbete para más contenido diario.\n{tags}"
+
+
+_BAIT = re.compile(
+    r"(?:^|(?<=[.!?…\n]))[ \t]*¡?(?i:comenta|escribe|pon|deja|déjanos|envía)\s+(?i:abajo\s+|en (?:los )?comentarios\s+)?(?i:la palabra\s+)?"
+    r"(?:[\"“«'][^\"”»'\n]{2,30}[\"”»']|[A-ZÁÉÍÓÚÑ]{4,}\b)[^.!?\n]*[.!?…]*", re.M)
+
+
+def without_bait(text: str) -> str:
+    """Quita «Comenta "MOTOR" para recibir la historia»: el canal no tiene nada que enviar, y quien lo escribe se queda esperando."""
+    lines = (" ".join(_BAIT.sub("", line).split()) for line in (text or "").split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def _build_social_prompt(
+    topic: str,
+    narration_summary: str,
+    duration_seconds: float,
+    note: str = "",
+) -> str:
+    return f"""Eres el estratega de crecimiento y viralidad en redes sociales de mayor rendimiento para canales de divulgación histórica, científica y cultural en español.
+Tu objetivo es redactar los copies (textos), ganchos (hooks) y hashtags definitivos para maximizar retención, comentarios, guardados y nuevos seguidores en un video vertical sobre:
 TEMA: '{topic}'
 DURACIÓN: ~{duration_seconds:.0f} segundos.
 RESUMEN DEL GUION:
-"{narration_summary[:600]}"
+"{narration_summary[:1800]}"
 
-REGLAS ESPECÍFICAS POR PLATAFORMA:
+REGLAS ESTRICTAS (CERO CLICKBAIT BARATO O SPAM):
+
+0. HECHOS: usa solo los del guion, sin exagerarlos, sin añadir causas ni detalles y sin «cambió el mundo» ni «para siempre». Si el guion dice que alguien dejó de tocar, no escribas que se negó a tocar.
 
 1. YOUTUBE SHORTS:
-   - Título: Máximo 58 caracteres. Debe generar curiosidad extrema o sorpresa. Terminar OBLIGATORIAMENTE con "#Shorts".
-   - Descripción: 2 a 3 oraciones bien estructuradas, invitando a suscribirse.
-   - Tags: Palabras clave precisas de búsqueda en YouTube.
-   - Pinned Comment: Pregunta abierta y desafiante para que la gente comente.
+   - Título: Máximo 58 caracteres. Usa una brecha de curiosidad específica del hecho (sin frases genéricas como "¿Lo sabías?"). Terminar OBLIGATORIAMENTE con "#Shorts".
+   - Descripción: 2 oraciones claras aportando contexto + invitación natural a suscribirse para crónicas diarias.
+   - Tags: 8 a 12 palabras clave precisas de búsqueda en YouTube (sin relleno).
+   - Pinned Comment: Pregunta polarizante directa (2 posturas claras) para detonar debate en los comentarios.
 
 2. INSTAGRAM REELS:
-   - Hook line: Una sola línea impactante con emojis que detenga el dedo al hacer scroll.
-   - Caption: Texto agradable de leer con saltos de línea claros, aportando 1 dato revelador del tema.
-   - CTA: Llamada a guardar el Reel ("💡 Guarda este Reel para no olvidarlo y compártelo con alguien curioso").
-   - Hashtags: Entre 16 y 20 hashtags sin tildes ni caracteres extraños (ej: #curiosidades #ciencia #aprender #historia #reelsinstagram).
+   - Hook line: Una primera línea editorial potente (máx 12 palabras, 1 emoji discreto) que frene el scroll antes de "...más".
+   - Caption: 2 párrafos breves con 1 dato poco conocido del tema + CTA claro de guardado y seguimiento ("Guarda este Reel y síguenos para la próxima crónica.").
+   - Hashtags: Entre 10 y 15 hashtags limpios, temáticos y de nicho en español (NUNCA uses hashtags basura como #viralreels, #reelsviral, #viral o #parati en Instagram).
 
 3. TIKTOK:
-   - Formato ultra-rápido: El texto de TikTok no debe ser largo (idealmente entre 100 y 180 caracteres totales).
-   - Hook corto y directo.
-   - Hashtags: Exactamente entre 5 y 7 hashtags: incluir '#fyp', '#parati', '#aprendecontiktok' y hashtags temáticos directos.
+   - Caption: Máximo 165 caracteres totales, directo y conversacional, con un micro-gancho y una invitación breve a debatir en comentarios o seguir la serie.
+   - Hook: Frase corta directa sobre la tensión de la historia.
+   - Hashtags: Exactamente 5 hashtags limpios combinando #historia / #aprendecontiktok con 3–4 términos específicos del tema (evita relleno genérico).
 
-Todos los textos deben redactarse en español neutro, natural y magnético.
+No pidas que escriban una palabra en los comentarios ni prometas enviar nada: el canal no tiene nada que mandar. Si invitas a comentar, que sea con una pregunta que se conteste con una opinión o un recuerdo.
+Todos los textos deben redactarse en español neutro, culto, cercano y magnético.
+{f'TIPO DE VIDEO, manda sobre todo lo anterior: {note}' if note else ''}
 """
 
 
@@ -81,6 +107,7 @@ def _generate_with_gemini(
     narration_summary: str,
     duration_seconds: float,
     model_name: Optional[str] = None,
+    note: str = "",
 ) -> SocialBundle:
     """Genera el paquete de copies con Google Gemini."""
     target_model = model_name or settings.GEMINI_MODEL
@@ -88,8 +115,11 @@ def _generate_with_gemini(
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
-    prompt = _build_social_prompt(topic, narration_summary, duration_seconds)
+    client = genai.Client(
+        api_key=settings.GEMINI_API_KEY,
+        http_options={"timeout": settings.gemini_timeout_ms(target_model)},
+    )
+    prompt = _build_social_prompt(topic, narration_summary, duration_seconds, note=note)
 
     response = client.models.generate_content(
         model=target_model,
@@ -98,6 +128,7 @@ def _generate_with_gemini(
             temperature=0.7,
             response_mime_type="application/json",
             response_schema=SocialBundle,
+            thinking_config=thinking_for(target_model),
         ),
     )
 
@@ -112,6 +143,7 @@ def _generate_with_gemini_cascade(
     topic: str,
     narration_summary: str,
     duration_seconds: float,
+    note: str = "",
 ) -> SocialBundle:
     """
     Ejecuta una cascada ordenada de modelos Gemini para generar copies sociales,
@@ -128,6 +160,7 @@ def _generate_with_gemini_cascade(
                 narration_summary=narration_summary,
                 duration_seconds=duration_seconds,
                 model_name=model,
+                note=note,
             )
             logger.success("Copies sociales generados con éxito por Gemini modelo '{}'", model)
             return bundle
@@ -135,9 +168,12 @@ def _generate_with_gemini_cascade(
             last_error = e
             err_msg = str(e)
             if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg or "quota" in err_msg.lower():
+                permanent = "PerDay" in err_msg or "per_day" in err_msg.lower() or "limit: 0" in err_msg
+                mark_model_unhealthy(model, permanent=permanent)
                 logger.warning("Cuota agotada en Gemini '{}' (429). Saltando al siguiente modelo en cascada...", model)
-            elif "503" in err_msg or "UNAVAILABLE" in err_msg:
-                logger.warning("Alta demanda en Gemini '{}' (503). Saltando al siguiente modelo en cascada...", model)
+            elif "503" in err_msg or "UNAVAILABLE" in err_msg or "timeout" in err_msg.lower():
+                mark_model_unhealthy(model, permanent=False)
+                logger.warning("Alta demanda o timeout en Gemini '{}' (503). Saltando al siguiente modelo en cascada...", model)
             else:
                 logger.warning("Error en Gemini '{}' al generar copies: {}. Probando siguiente...", model, err_msg)
 
@@ -146,7 +182,12 @@ def _generate_with_gemini_cascade(
     )
 
 
-def _generate_with_deepseek(topic: str, narration_summary: str, duration_seconds: float) -> SocialBundle:
+def _generate_with_deepseek(
+    topic: str,
+    narration_summary: str,
+    duration_seconds: float,
+    note: str = "",
+) -> SocialBundle:
     """Genera el paquete de copies con DeepSeek."""
     logger.info("Generando copies y hashtags para redes sociales con DeepSeek ({})...", settings.DEEPSEEK_MODEL)
     from openai import OpenAI
@@ -155,7 +196,7 @@ def _generate_with_deepseek(topic: str, narration_summary: str, duration_seconds
         api_key=settings.DEEPSEEK_API_KEY,
         base_url=settings.DEEPSEEK_BASE_URL,
     )
-    prompt = _build_social_prompt(topic, narration_summary, duration_seconds)
+    prompt = _build_social_prompt(topic, narration_summary, duration_seconds, note=note)
 
     response = client.chat.completions.create(
         model=settings.DEEPSEEK_MODEL,
@@ -175,76 +216,76 @@ def _generate_with_deepseek(topic: str, narration_summary: str, duration_seconds
     return SocialBundle.model_validate(data)
 
 
-def _generate_deterministic_social_fallback(topic: str, narration_summary: str) -> SocialBundle:
-    """Genera copys y hashtags de alta retención mediante plantillas analíticas sin consumo de API."""
-    clean_topic = topic.strip().title()
-    slug_tag = re.sub(r"[^\w]", "", clean_topic)
+def _generate_deterministic_social_fallback(
+    topic: str,
+    narration_summary: str,
+    secret: Optional[str] = None,
+) -> SocialBundle:
+    """Genera copys editoriales y hashtags limpios mediante plantillas analíticas sin consumo de API."""
+    clean_topic = topic.strip()
+    if secret:
+        tags = ["#adivinanza", "#quiensoy", "#historia", "#aprendecontiktok", "#culturageneral"]
+        text = "Una vida real en pistas, de la más difícil a la más fácil. ¿Con cuál lo adivinas? Escríbelo antes de ver el final."
+        return SocialBundle(
+            topic=clean_topic,
+            youtube_shorts=YouTubeShortsPost(title="¿Quién soy? Adivínalo antes del final #Shorts", description=text,
+                                             tags=["adivinanza", "quién soy", "historia", "cultura general", "Shorts"], pinned_comment="¿Con qué pista lo supiste?"),
+            instagram_reels=InstagramReelsPost(hook_line="¿Quién soy? 🕵️", caption=f"¿Quién soy?\n\n{text}\n\nGuárdalo para poner a prueba a alguien.", hashtags=tags),
+            tiktok=TikTokPost(hook="¿Quién soy?", caption=text, hashtags=tags))
+    slug_tag = re.sub(r"[^\w]", "", clean_topic) or "historia"
 
     # 1. YouTube Shorts
-    yt_title = f"¿Lo sabías? El secreto de {clean_topic} #Shorts"[:58]
+    yt_title = f"La verdad oculta tras {clean_topic} #Shorts"[:58]
     if not yt_title.endswith("#Shorts"):
         yt_title = yt_title[:50].rstrip() + " #Shorts"
 
     yt_desc = (
-        f"Descubre la fascinante historia y los misterios detrás de {clean_topic}. "
-        "Un recorrido visual imprescindible para mentes curiosas.\n\n"
-        "🔔 Suscríbete para aprender algo nuevo todos los días.\n"
-        f"#{slug_tag} #Shorts #Aprender #Documental #Curiosidades"
+        f"La crónica detrás de {clean_topic}, contada con datos reales y contexto histórico.\n\n"
+        "Suscríbete para descubrir una nueva historia cada día.\n"
+        f"#{slug_tag} #HistoriaReal #Documental #Shorts"
     )
     yt_tags = [
         clean_topic,
         "Shorts",
-        "Educacion",
-        "Ciencia",
-        "Historia",
-        "Curiosidades",
-        "Documental",
-        "Sabias Que",
-        "Datos Curiosos",
+        "Historia Real",
+        "Documental Corto",
         "Cultura General",
+        "Divulgacion",
+        "Historia Universal",
+        "Curiosidades Historicas",
     ]
-    yt_pinned = f"¿Qué es lo que más te sorprende sobre {clean_topic}? ¡Te leo en los comentarios! 👇"
+    yt_pinned = f"¿Tú qué postura tomarías frente a lo que ocurrió en {clean_topic}? Te leo abajo."
 
     # 2. Instagram Reels
-    ig_hook = f"🤯 Lo que NADIE te contó sobre {clean_topic}:"
+    ig_hook = f"📜 El detalle de {clean_topic} que casi nadie recuerda:"
+    ig_cta_line = "Guarda este Reel para volver a verlo y síguenos para más historia documentada."
     ig_caption = (
         f"{ig_hook}\n\n"
-        f"A lo largo del tiempo, pocos temas han ocultado tantos enigmas como {clean_topic}. "
-        "En menos de un minuto te contamos el dato clave que cambia toda la perspectiva.\n\n"
-        "💡 Guarda este Reel para repasarlo luego y compártelo con alguien que adore aprender cosas nuevas.\n\n"
-        "👉 Síguenos para descubrir revelaciones diarias de ciencia, historia y conocimiento."
+        f"Detrás de {clean_topic} hubo decisiones que cambiaron el rumbo de su época y siguen generando debate hoy.\n\n"
+        f"{ig_cta_line}"
     )
     ig_hashtags = [
         f"#{slug_tag.lower()}",
-        "#curiosidades",
-        "#sabiasque",
-        "#datoscuriosos",
-        "#aprender",
-        "#conocimiento",
-        "#historia",
-        "#ciencia",
-        "#educacion",
+        "#historiareal",
+        "#documentalcorto",
         "#culturageneral",
-        "#reelsinstagram",
-        "#reelsviral",
-        "#viralreels",
-        "#datodeldia",
-        "#documental",
-        "#increible",
-        "#mentescabadas",
+        "#historiadelmundo",
+        "#aprenderhistoria",
+        "#datosreales",
+        "#cronicashistoricas",
+        "#educacion",
+        "#mentescuriosas",
     ]
 
     # 3. TikTok
-    tk_hook = f"¿Sabías esto sobre {clean_topic}? 😱"
-    tk_caption = f"{tk_hook} El enigma que los libros rara vez explican. ¡Mira hasta el final!"
+    tk_hook = f"El giro inesperado detrás de {clean_topic}."
+    tk_caption = f"{tk_hook} ¿Tú qué opinas? Síguenos para más crónicas reales."
     tk_hashtags = [
-        "#fyp",
-        "#parati",
         "#aprendecontiktok",
+        "#historia",
         f"#{slug_tag.lower()}",
-        "#curiosidades",
-        "#sabiasque",
-        "#viral",
+        "#historiareal",
+        "#culturageneral",
     ]
 
     return SocialBundle(
@@ -273,9 +314,12 @@ def generate_social_copy(
     narration_summary: str = "",
     duration_seconds: float = 60.0,
     provider: Optional[str] = None,
+    note: str = "",
+    secret: Optional[str] = None,
 ) -> SocialBundle:
     """
     Punto de entrada principal para generar los copies de todas las redes sociales.
+    Con 'secret', ningún texto puede llevar ese nombre: es la respuesta de un acertijo o el número 1 de un ranking.
     Intenta LLM seleccionado (Gemini o DeepSeek) y recurre automáticamente a plantilla optimizada ante cualquier eventualidad.
     """
     global LAST_COPY_SOURCE
@@ -284,22 +328,32 @@ def generate_social_copy(
 
     if selected_provider == "deepseek" and settings.DEEPSEEK_API_KEY and settings.DEEPSEEK_API_KEY != "tu_clave_deepseek_aqui":
         try:
-            return _generate_with_deepseek(topic, narration_summary, duration_seconds)
+            return _generate_with_deepseek(topic, narration_summary, duration_seconds, note=note)
         except Exception as e:
             logger.warning("Fallo al generar copies con DeepSeek: {}. Probando cascada de Gemini...", e)
 
     if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY != "tu_clave_gemini_aqui":
         try:
-            return _generate_with_gemini_cascade(topic, narration_summary, duration_seconds)
+            for warning in ("", f" En el intento anterior aparecía «{secret}»: no puede salir en ningún texto, etiqueta ni hashtag."):
+                bundle = _generate_with_gemini_cascade(topic, narration_summary, duration_seconds, note=note + warning)
+                bundle.youtube_shorts.pinned_comment = without_bait(bundle.youtube_shorts.pinned_comment)
+                for post in (bundle.instagram_reels, bundle.tiktok):
+                    post.caption = without_bait(post.caption) or post.caption
+                if not (secret and gives_away(secret, bundle.model_dump_json(exclude={"topic"}), loose=True)):
+                    return bundle
+                logger.warning("Los textos para las redes adelantaban «{}».", secret)
+            LAST_COPY_SOURCE = "plantilla"
+            # Si el propio tema es la respuesta, la plantilla no puede nombrarlo; en un ranking, el tema no la da.
+            return _generate_deterministic_social_fallback(topic, narration_summary, secret=secret if gives_away(secret, topic) else None)
         except Exception as e:
             logger.warning("Fallo en cascada de Gemini para copies: {}. Intentando alternativa...", e)
 
     if selected_provider != "deepseek" and settings.DEEPSEEK_API_KEY and settings.DEEPSEEK_API_KEY != "tu_clave_deepseek_aqui":
         try:
-            return _generate_with_deepseek(topic, narration_summary, duration_seconds)
+            return _generate_with_deepseek(topic, narration_summary, duration_seconds, note=note)
         except Exception as e:
             logger.warning("Fallo alternativo con DeepSeek para copies: {}", e)
 
     logger.warning("Ningún modelo redactó los textos: se usa la plantilla automática para '{}'", topic)
     LAST_COPY_SOURCE = "plantilla"
-    return _generate_deterministic_social_fallback(topic, narration_summary)
+    return _generate_deterministic_social_fallback(topic, narration_summary, secret=secret)

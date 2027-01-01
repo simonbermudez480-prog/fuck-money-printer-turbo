@@ -26,8 +26,12 @@ $Incluir = @("main.py", "app.py", "requirements.txt", "instalar.bat", "instalar.
 $Stage = Join-Path $Root "dist\staging\VideosEducativos"
 if (Test-Path (Join-Path $Root "dist\staging")) { Remove-Item (Join-Path $Root "dist\staging") -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $Stage "src") | Out-Null
+if (-not (Test-Path (Join-Path $Root "Videos Educativos.exe"))) { Write-Host "Falta «Videos Educativos.exe». Ejecuta antes estudio\compilar.ps1." -ForegroundColor Red; exit 1 }
+$Incluir += "Videos Educativos.exe", "exportar_historias_web.py", "mover_carpeta_trabajo.py"
 foreach ($f in $Incluir) { Copy-Item (Join-Path $Root $f) $Stage }
-Get-ChildItem (Join-Path $Root "src") -Filter *.py | Copy-Item -Destination (Join-Path $Stage "src")
+Get-ChildItem (Join-Path $Root "src\*") -Include *.py, *.json | Copy-Item -Destination (Join-Path $Stage "src")
+Copy-Item (Join-Path $Root "assets\sonidos") -Destination (Join-Path $Stage "assets\sonidos") -Recurse
+Copy-Item (Join-Path $Root "src\templates") -Destination (Join-Path $Stage "src\templates") -Recurse
 
 $Out = Join-Path $Root "dist\VideosEducativos_Instalador.exe"
 if (Test-Path $Out) { Remove-Item $Out -Force }
