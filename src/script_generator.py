@@ -980,6 +980,8 @@ def _race(ask, task: str, models: List[str], at_once: int, patience: float) -> t
         if failure is None:
             logger.success("Listo: {} con '{}' en {:.0f} s.", task, model, took)
             return answer, None
+        if KEY_ERROR in str(failure):
+            return None, failure  # los demás modelos dirían lo mismo
         error, stopped = failure, time.monotonic()
         if back_online(failure):
             deadline += time.monotonic() - stopped
@@ -992,6 +994,10 @@ def _race(ask, task: str, models: List[str], at_once: int, patience: float) -> t
         elif took >= WRITER_SLOW_S:
             _SLOW_WRITERS.add(model)
     return None, error
+
+
+KEY_ERROR = "API key not valid"
+KEY_REJECTED = "Google no acepta la clave GEMINI_API_KEY del archivo .env. Cópiala otra vez de https://aistudio.google.com/apikey."
 
 
 def _cascade(ask, task: str, quick: bool = False, only_new: bool = False, optional: bool = False, patience: Optional[float] = None):
@@ -1018,6 +1024,8 @@ def _cascade(ask, task: str, quick: bool = False, only_new: bool = False, option
             _WAITED["seconds"] += time.monotonic() - started
         if answer is not None:
             return answer
+        if KEY_ERROR in str(error):
+            raise RuntimeError(KEY_REJECTED)
         last_error = error or last_error
 
     if only_new:
@@ -1091,6 +1099,18 @@ def generate_script(
         raise ValueError("La duración y las palabras objetivo deben ser positivas.")
     calculated_scenes = max(8, min(45, round(calculated_words / 15)))
 
+    selected_provider = (provider or settings.LLM_PROVIDER).lower()
+
+    providers = []
+    if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY != "tu_clave_gemini_aqui":
+        providers.append(_generate_with_gemini_cascade)
+    if settings.DEEPSEEK_API_KEY and settings.DEEPSEEK_API_KEY != "tu_clave_deepseek_aqui":
+        providers.append(_generate_with_deepseek)
+    if selected_provider == "deepseek":
+        providers.reverse()
+    if not providers:
+        raise RuntimeError("Falta la clave de Gemini. Es gratis en https://aistudio.google.com/apikey: pégala en el archivo .env, después de GEMINI_API_KEY=, y vuelve a intentarlo.")
+
     _SLOW_WRITERS.clear()
     _WAITED["seconds"] = 0.0
     dossier = research_topic(topic) if fmt.key == "historia" else fmt.prepare(topic, duration_minutes, _ask)
@@ -1103,21 +1123,12 @@ def generate_script(
     else:
         logger.info("Escaleta de «{}»:\n{}", fmt.name, dossier.outline)
 
-    selected_provider = (provider or settings.LLM_PROVIDER).lower()
-
-    providers = []
-    if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY != "tu_clave_gemini_aqui":
-        providers.append(_generate_with_gemini_cascade)
-    if settings.DEEPSEEK_API_KEY and settings.DEEPSEEK_API_KEY != "tu_clave_deepseek_aqui":
-        providers.append(_generate_with_deepseek)
-    if selected_provider == "deepseek":
-        providers.reverse()
-
     best = None
     best_score = None
     revision = None
     best_doubts = None
     topic_error = None
+    failure = ""
     view = seen = None  # lo que opinó el espectador de prueba y el borrador que leyó
     # Un borrador y hasta dos correcciones, no por proveedor. La cascada solo cubre fallos técnicos.
     for attempt in range(3):
@@ -1131,6 +1142,7 @@ def generate_script(
             except ConnectionError:
                 raise
             except Exception as exc:
+                failure = str(exc)
                 logger.warning("Fallo de generación de guion: {}", exc)
         else:
             break
@@ -1191,6 +1203,8 @@ def generate_script(
         return best
     if topic_error is not None:
         raise topic_error
+    if failure == KEY_REJECTED:
+        raise RuntimeError(failure)
     raise RuntimeError(
         f"No se pudo generar el guion documental para '{topic}' mediante IA. "
         "Todos los modelos de la cascada fallaron (límite de uso o saturación temporal); reintenta más tarde."

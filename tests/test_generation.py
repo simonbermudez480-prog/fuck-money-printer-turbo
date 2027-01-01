@@ -43,6 +43,35 @@ def setUpModule():
         unittest.addModuleCleanup(off.stop)
 
 
+class NewInstallTests(unittest.TestCase):
+    """Recién instalado, «límite de uso o saturación» hacía esperar a quien solo tenía que poner su clave."""
+
+    def failure(self, key, answer=None):
+        with patch.multiple(scripts.settings, GEMINI_API_KEY=key, DEEPSEEK_API_KEY=""), patch.object(scripts, "_find_angle", return_value=""),              patch.object(scripts, "research_topic", return_value=scripts.Dossier(topic="El Vasa")) as research,              patch.object(scripts, "_generate_with_gemini_cascade", side_effect=RuntimeError(answer)), self.assertRaises(RuntimeError) as error:
+            scripts.generate_script("El Vasa", 1.0)
+        return str(error.exception), research.called
+
+    def test_without_a_key_it_says_where_to_get_one_and_does_not_start(self):
+        message, researched = self.failure("")
+        self.assertIn("Falta la clave de Gemini", message)
+        self.assertIn("aistudio.google.com", message)
+        self.assertFalse(researched)
+
+    def test_a_wrong_key_is_not_reported_as_a_busy_service(self):
+        asked = []
+
+        def ask(model):
+            asked.append(model)
+            raise RuntimeError("400 INVALID_ARGUMENT. API key not valid. Please pass a valid API key.")
+        with patch.object(type(scripts.settings), "get_gemini_model_candidates", return_value=["uno", "dos", "tres"]), self.assertRaises(RuntimeError) as error:
+            scripts._cascade(ask, "guion")
+        self.assertEqual((str(error.exception), asked), (scripts.KEY_REJECTED, ["uno"]), "no insiste con los demás modelos")
+        message, _ = self.failure("mal-copiada", scripts.KEY_REJECTED)
+        self.assertIn("no acepta la clave", message)
+        message, _ = self.failure("buena", "Último error: 503 UNAVAILABLE")
+        self.assertIn("reintenta más tarde", message)
+
+
 class GenerationTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

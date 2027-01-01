@@ -62,6 +62,7 @@ node_modules/
 # Aplicación compilada (Fase 48): se genera con estudio/compilar.ps1
 /Videos Educativos.exe
 estudio/target/
+/cargo-target/
 
 # Paquete portátil (Fase 19)
 tools/
